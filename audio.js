@@ -10,23 +10,31 @@ class SoundFX {
     this.unlocked = false;
 
     this.trackMeta = {
-      title:   { src: 'assets/bgm/title.mp3',                                        title: 'Arcade Briefing',           preload: 'auto' },
-      level1:  { src: 'assets/bgm/5_niveles/nivel_1_erebus_awakening_loop.mp3',      title: 'Erebus Awakening (152 BPM)', preload: 'metadata' },
-      level2:  { src: 'assets/bgm/5_niveles/nivel_2_coral_pulse_loop.mp3',           title: 'Coral Pulse (144 BPM)',      preload: 'metadata' },
-      level3:  { src: 'assets/bgm/5_niveles/nivel_3_brass_and_fury_loop.mp3',        title: 'Brass & Fury (160 BPM)',     preload: 'metadata' },
-      level4:  { src: 'assets/bgm/5_niveles/nivel_4_hourglass_titan_loop.mp3',       title: 'Hourglass Titan (156 BPM)',  preload: 'metadata' },
-      level5:  { src: 'assets/bgm/5_niveles/nivel_5_unseen_finality_loop.mp3',       title: 'Unseen Finality (172 BPM)',  preload: 'metadata' },
-      boss:    { src: 'assets/bgm/boss.mp3',                                         title: 'Heavy Metal Boss Clash',     preload: 'auto' },
-      victory: { src: 'assets/bgm/victory.mp3',                                      title: 'Mission Accomplished',       preload: 'auto' }
+      title:      { src: 'assets/bgm/5_niveles/menu_principal_iron_viper_loop.mp3', title: 'Iron Viper Briefing',        preload: 'auto', loop: true },
+      level1:     { src: 'assets/bgm/5_niveles/nivel_1_erebus_awakening_loop.mp3',  title: 'Erebus Awakening (172 BPM)', preload: 'metadata', loop: true },
+      level2:     { src: 'assets/bgm/5_niveles/nivel_2_coral_pulse_loop.mp3',       title: 'Coral Pulse (166 BPM)',      preload: 'metadata', loop: true },
+      level3:     { src: 'assets/bgm/5_niveles/nivel_3_brass_and_fury_loop.mp3',    title: 'Brass & Fury (178 BPM)',     preload: 'metadata', loop: true },
+      level4:     { src: 'assets/bgm/5_niveles/nivel_4_hourglass_titan_loop.mp3',   title: 'Hourglass Titan (174 BPM)',  preload: 'metadata', loop: true },
+      level5:     { src: 'assets/bgm/5_niveles/nivel_5_unseen_finality_loop.mp3',   title: 'Unseen Finality (186 BPM)',  preload: 'metadata', loop: true },
+      boss:       { src: 'assets/bgm/5_niveles/boss_emperador_mecha_loop.mp3',      title: 'Emperador Mecha',            preload: 'auto', loop: true },
+      stageclear: { src: 'assets/bgm/5_niveles/victoria_fanfarria_corta.mp3',       title: 'Mission Cleared Fanfare',    preload: 'auto', loop: false },
+      victory:    { src: 'assets/bgm/5_niveles/victoria_iron_viper_loop.mp3',       title: 'Iron Viper Victory',         preload: 'auto', loop: true }
     };
 
     this.tracks = {};
     Object.keys(this.trackMeta).forEach((key) => {
       const audio = new Audio();
       audio.src = this.trackMeta[key].src;
-      audio.loop = true;
+      audio.loop = this.trackMeta[key].loop !== false;
       audio.preload = this.trackMeta[key].preload || 'metadata';
       audio.volume = this.bgmVolume;
+      if (key === 'stageclear') {
+        audio.addEventListener('ended', () => {
+          if (this.currentTrackKey === 'stageclear') {
+            this.playBGM('victory', true);
+          }
+        });
+      }
       this.tracks[key] = audio;
     });
   }

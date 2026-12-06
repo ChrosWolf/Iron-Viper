@@ -986,8 +986,8 @@
       setTimeout(() => triggerExplosion(cx + 45, cy - 15, 130, 0, false), 450);
       addFloatingText(cx, cy - 35, tr('game.destroyed', { pts: bonus, name: b.name }), '#34d399');
 
-      window.sfx.playBGM('victory', true);
-      showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle('victory')}`);
+      window.sfx.playBGM('stageclear', true);
+      showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle('stageclear')}`);
 
       const clearedStage = state.stageIndex;
       setTimeout(() => {
