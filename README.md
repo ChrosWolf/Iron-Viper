@@ -48,4 +48,8 @@ Shooter arcade 2D de desplazamiento lateral en HTML5 Canvas, inspirado en los cl
 
 - **Frontend**: HTML5 Canvas, CSS3 y JavaScript modular sin dependencias externas (`game.js`, `level.js`, `weapons.js`, `audio.js`, `assets.js`, `settings.js`, `i18n.js`, `leaderboard.js`).
 - **Backend & Hosting**: Cloudflare Pages + Supabase Postgres, RPC (`get_pilot_rank`) y Edge Function (`submit-run`).
-- **Créditos y esquema SQL**: [CREDITS.md](CREDITS.md) · [supabase_schema.sql](supabase_schema.sql)
+## Créditos
+
+- **Desarrollo y Banda Sonora:** **Chroswolf** ([GitHub](https://github.com/ChrosWolf))
+- **Sprites y Fondos Pixel-Art:** Luis Zuno (`@ansimuz`, colección *Warped* — CC0 1.0)
+- **Detalle completo y esquema SQL:** [CREDITS.md](CREDITS.md) · [supabase_schema.sql](supabase_schema.sql)
