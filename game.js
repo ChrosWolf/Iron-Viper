@@ -49,8 +49,10 @@
   function emptyRecords() {
     return {
       stagePBs: [null, null, null, null, null],
+      stageScores: [null, null, null, null, null],
       campaignPB: null,
       hardcoreStagePBs: [null, null, null, null, null],
+      hardcoreStageScores: [null, null, null, null, null],
       hardcoreCampaignPB: null,
       bossRushPB: null,
       midSplits: [null, null, null, null, null]
@@ -65,8 +67,10 @@
         const parsed = JSON.parse(raw);
         return {
           stagePBs: Array.isArray(parsed.stagePBs) ? parsed.stagePBs : base.stagePBs,
+          stageScores: Array.isArray(parsed.stageScores) ? parsed.stageScores : base.stageScores,
           campaignPB: typeof parsed.campaignPB === 'number' ? parsed.campaignPB : null,
           hardcoreStagePBs: Array.isArray(parsed.hardcoreStagePBs) ? parsed.hardcoreStagePBs : base.hardcoreStagePBs,
+          hardcoreStageScores: Array.isArray(parsed.hardcoreStageScores) ? parsed.hardcoreStageScores : base.hardcoreStageScores,
           hardcoreCampaignPB: typeof parsed.hardcoreCampaignPB === 'number' ? parsed.hardcoreCampaignPB : null,
           bossRushPB: typeof parsed.bossRushPB === 'number' ? parsed.bossRushPB : null,
           midSplits: Array.isArray(parsed.midSplits) ? parsed.midSplits : base.midSplits
@@ -318,6 +322,7 @@
     lastCampaignNewPB: false,
     records: loadSpeedrunRecords(),
     score: 0,
+    stageScore: 0,
     cameraX: 0,
     arenaLocked: false,
     midArenaLocked: false,
@@ -352,6 +357,11 @@
   function showBgmToast(label) {
     state.bgmNotice = label;
     state.bgmNoticeTimer = 3.2;
+  }
+
+  function addScore(pts) {
+    state.score += pts;
+    state.stageScore += pts;
   }
 
   function showSplitBanner(label, deltaSec) {
@@ -445,6 +455,8 @@
     state.shake = 0;
     state.stageBannerTimer = 2.8;
     state.stageTime = 0;
+    state.stageScore = 0;
+    if (!carryOver) state.score = 0;
     state.timerRunning = true;
     state.lastStageDelta = null;
     state.lastStageNewPB = false;
@@ -546,6 +558,8 @@
     state.shake = 0;
     state.stageBannerTimer = 3.4;
     state.stageTime = 0;
+    state.stageScore = 0;
+    if (!carryOver) state.score = 0;
     state.timerRunning = true;
     state.lastStageDelta = null;
     state.lastStageNewPB = false;
@@ -840,7 +854,7 @@
     window.sfx.hit();
 
     if (e.hp <= 0) {
-      state.score += e.score;
+      addScore(e.score);
       const cx = e.x + e.w * 0.5;
       const cy = e.y + e.h * 0.5;
       addSpriteFX('explosionEnemy', cx, cy, 55, 52, 6, 16, 1.55);
@@ -872,7 +886,7 @@
       mb.hp = 0;
       mb.defeated = true;
       state.midArenaLocked = false;
-      state.score += 850;
+      addScore(850);
       const cx = mb.x + mb.w * 0.5;
       const cy = mb.y + mb.h * 0.5;
       triggerExplosion(cx, cy, 145, 0, false);
@@ -909,7 +923,13 @@
       const isHardcore = state.gameMode === 'hardcore';
       const isBossRush = state.gameMode === 'bossrush';
 
+      const bonus = 1500 + state.stageIndex * 400;
+      addScore(bonus);
+
       let submitCampaignSec = null;
+      let campaignTotalScore = state.score;
+      let hasAllStageScores = false;
+
       if (isBossRush) {
         if (state.stageIndex === window.STAGE_META.length - 1) {
           submitCampaignSec = state.campaignTime;
@@ -925,11 +945,15 @@
         }
       } else {
         const pbArr = isHardcore ? state.records.hardcoreStagePBs : state.records.stagePBs;
+        const scArr = isHardcore ? state.records.hardcoreStageScores : state.records.stageScores;
         const prevStagePB = pbArr[state.stageIndex];
         state.lastStageDelta = prevStagePB !== null ? (state.stageTime - prevStagePB) : null;
         if (prevStagePB === null || state.stageTime < prevStagePB) {
           pbArr[state.stageIndex] = state.stageTime;
           state.lastStageNewPB = true;
+        }
+        if (scArr[state.stageIndex] === null || state.stageScore > scArr[state.stageIndex]) {
+          scArr[state.stageIndex] = state.stageScore;
         }
         showSplitBanner(`${tr('hud.splitLabel')} ${formatSpeedrunTime(state.stageTime)}`, state.lastStageDelta);
 
@@ -938,8 +962,14 @@
           ? pbArr.reduce((acc, t) => acc + t, 0)
           : null;
 
+        hasAllStageScores = scArr.every((s) => typeof s === 'number' && Number.isFinite(s));
+        if (hasAllStageScores) {
+          campaignTotalScore = scArr.reduce((acc, s) => acc + s, 0);
+        }
+
         if (state.stageIndex === window.STAGE_META.length - 1 && state.isFullCampaignRun) {
           submitCampaignSec = state.campaignTime;
+          campaignTotalScore = Math.max(state.score, campaignTotalScore);
         } else if (allFiveCleared && (state.lastStageNewPB || (isHardcore ? state.records.hardcoreCampaignPB === null : state.records.campaignPB === null))) {
           submitCampaignSec = combinedStageTimeSec;
         }
@@ -956,15 +986,15 @@
       }
       saveSpeedrunRecords(state.records);
 
-      const bonus = 1500 + state.stageIndex * 400;
-      state.score += bonus;
-
       const shouldSubmitRemote = !isBossRush || state.stageIndex === window.STAGE_META.length - 1;
       if (shouldSubmitRemote && window.Leaderboard && typeof window.Leaderboard.submitRun === 'function') {
         window.Leaderboard.submitRun({
           stageIndex: state.stageIndex,
           stageTimeSec: state.stageTime,
+          stageScore: state.stageScore,
           campaignTimeSec: submitCampaignSec,
+          campaignScore: campaignTotalScore,
+          hasAllStageScores,
           isFullCampaign: submitCampaignSec !== null,
           score: state.score,
           gameMode: state.gameMode,
@@ -1182,7 +1212,7 @@
     p.invuln = Math.max(p.invuln, 0.42);
     if (!isBoostOnly) {
       p.hp = Math.min(p.maxHp, p.hp + 20);
-      state.score += 300;
+      addScore(300);
     }
     state.hitstop = isBoostOnly ? 0.036 : 0.068;
     state.parryFlash = isBoostOnly ? 0.11 : 0.19;
@@ -1455,7 +1485,7 @@
       if (!cp.reached && p.x + p.w >= cp.x) {
         cp.reached = true;
         state.checkpointX = cp.x;
-        state.score += 250;
+        addScore(250);
         p.hp = Math.min(p.maxHp, p.hp + 30);
         window.sfx.pickup();
         addSpriteFX('fxCharged', cp.x + 12, cp.y - 40, 63, 48, 6, 18, 1.3);
@@ -1483,7 +1513,7 @@
   function freeHostage(h) {
     if (h.freed) return;
     h.freed = true;
-    state.score += 400;
+    addScore(400);
     window.sfx.pickup();
     addSpriteFX('fxCharged', h.x + 16, h.y + 22, 63, 48, 6, 20, 1.1);
     addFloatingText(h.x + 16, h.y - 14, tr('game.thanks'), '#fde047');

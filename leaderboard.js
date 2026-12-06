@@ -386,7 +386,7 @@
     }
   }
 
-  async function submitRun({ stageIndex, stageTimeSec, campaignTimeSec, isFullCampaign, score, gameMode = 'normal', noHit = false, proof = {} }) {
+  async function submitRun({ stageIndex, stageTimeSec, stageScore, campaignTimeSec, campaignScore, hasAllStageScores, isFullCampaign, score, gameMode = 'normal', noHit = false, proof = {} }) {
     let nick = getPlayerName();
     if (nickInput && sanitizeNick(nickInput.value).length >= 2 && sanitizeNick(nickInput.value) !== nick) {
       const check = validateNick(nickInput.value);
@@ -400,6 +400,8 @@
     }
 
     const mode = VALID_MODES.includes(gameMode) ? gameMode : 'normal';
+    const perStagePts = Math.round(Number.isFinite(stageScore) ? stageScore : (score || 0));
+    const perCampaignPts = Math.round(Number.isFinite(campaignScore) ? campaignScore : (score || 0));
     const submissions = [];
     if (mode === 'bossrush') {
       submissions.push({
@@ -412,31 +414,46 @@
       submissions.push({
         category: stageCat,
         time_ms: Math.round(stageTimeSec * 1000),
-        score: Math.round(score || 0)
+        score: perStagePts
       });
       if (isFullCampaign && Number.isFinite(campaignTimeSec)) {
         submissions.push({
           category: 'campaign',
           time_ms: Math.round(campaignTimeSec * 1000),
-          score: Math.round(score || 0)
+          score: perCampaignPts
         });
       }
     }
 
-    // Guardar copia local siempre como respaldo
+    // Guardar copia local siempre como respaldo (1 fila por jugador y categoría)
     const local = loadLocalBoard();
+    const nickLower = nick.toLowerCase();
     for (const item of submissions) {
       const k = `${mode}:${item.category}`;
       if (!Array.isArray(local[k])) local[k] = [];
-      local[k].push({
-        player_name: nick,
-        category: item.category,
-        game_mode: mode,
-        no_hit: Boolean(noHit),
-        time_ms: item.time_ms,
-        score: item.score,
-        created_at: new Date().toISOString()
-      });
+      const existingIdx = local[k].findIndex((r) => String(r.player_name || '').trim().toLowerCase() === nickLower);
+      if (existingIdx >= 0) {
+        const prev = local[k][existingIdx];
+        local[k][existingIdx] = {
+          player_name: nick,
+          category: item.category,
+          game_mode: mode,
+          no_hit: Boolean(prev.no_hit || noHit),
+          time_ms: Math.min(prev.time_ms, item.time_ms),
+          score: Math.max(prev.score || 0, item.score),
+          created_at: item.time_ms <= prev.time_ms ? new Date().toISOString() : prev.created_at
+        };
+      } else {
+        local[k].push({
+          player_name: nick,
+          category: item.category,
+          game_mode: mode,
+          no_hit: Boolean(noHit),
+          time_ms: item.time_ms,
+          score: item.score,
+          created_at: new Date().toISOString()
+        });
+      }
       local[k].sort((a, b) => (a.time_ms - b.time_ms) || (b.score - a.score));
       local[k] = local[k].slice(0, 20);
     }
@@ -467,6 +484,7 @@
           pilot_token: getOrCreatePilotToken(),
           game_mode: mode,
           no_hit: Boolean(noHit),
+          has_all_stage_scores: Boolean(hasAllStageScores),
           proof: { bossDefeated: Boolean(proof.bossDefeated), bossesCleared: proof.bossesCleared || 1 },
           runs: submissions
         })
