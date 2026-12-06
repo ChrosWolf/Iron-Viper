@@ -1,0 +1,237 @@
+// Sistema de sonido híbrido: Efectos Web Audio + Reproductor BGM multipista (estilo Metal Slug)
+class SoundFX {
+  constructor() {
+    this.ctx = null;
+    this.muted = false;
+    this.bgmVolume = 0.42;
+    this.sfxVolume = 1.0;
+    this.currentTrackKey = null;
+    this.pendingTrackKey = 'title';
+    this.unlocked = false;
+
+    this.trackMeta = {
+      title:   { src: 'assets/bgm/title.mp3',                                        title: 'Arcade Briefing',           preload: 'auto' },
+      level1:  { src: 'assets/bgm/5_niveles/nivel_1_erebus_awakening_loop.mp3',      title: 'Erebus Awakening (152 BPM)', preload: 'metadata' },
+      level2:  { src: 'assets/bgm/5_niveles/nivel_2_coral_pulse_loop.mp3',           title: 'Coral Pulse (144 BPM)',      preload: 'metadata' },
+      level3:  { src: 'assets/bgm/5_niveles/nivel_3_brass_and_fury_loop.mp3',        title: 'Brass & Fury (160 BPM)',     preload: 'metadata' },
+      level4:  { src: 'assets/bgm/5_niveles/nivel_4_hourglass_titan_loop.mp3',       title: 'Hourglass Titan (156 BPM)',  preload: 'metadata' },
+      level5:  { src: 'assets/bgm/5_niveles/nivel_5_unseen_finality_loop.mp3',       title: 'Unseen Finality (172 BPM)',  preload: 'metadata' },
+      boss:    { src: 'assets/bgm/boss.mp3',                                         title: 'Heavy Metal Boss Clash',     preload: 'auto' },
+      victory: { src: 'assets/bgm/victory.mp3',                                      title: 'Mission Accomplished',       preload: 'auto' }
+    };
+
+    this.tracks = {};
+    Object.keys(this.trackMeta).forEach((key) => {
+      const audio = new Audio();
+      audio.src = this.trackMeta[key].src;
+      audio.loop = true;
+      audio.preload = this.trackMeta[key].preload || 'metadata';
+      audio.volume = this.bgmVolume;
+      this.tracks[key] = audio;
+    });
+  }
+
+  init() {
+    if (!this.ctx) {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (AudioCtx) {
+        this.ctx = new AudioCtx();
+      }
+    }
+    if (this.ctx && this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+    if (!this.unlocked) {
+      this.unlocked = true;
+      if (this.pendingTrackKey && !this.muted) {
+        this.playBGM(this.pendingTrackKey, true);
+      }
+    }
+  }
+
+  playBGM(key, forceRestart = false) {
+    if (!this.trackMeta[key]) return;
+    this.pendingTrackKey = key;
+
+    if (this.currentTrackKey === key && !forceRestart) {
+      const cur = this.tracks[key];
+      if (cur && cur.paused && this.unlocked && !this.muted) {
+        cur.play().catch(() => {});
+      }
+      return;
+    }
+
+    // Detener pista previa
+    if (this.currentTrackKey && this.tracks[this.currentTrackKey]) {
+      const prev = this.tracks[this.currentTrackKey];
+      prev.pause();
+      prev.currentTime = 0;
+    }
+
+    this.currentTrackKey = key;
+    const next = this.tracks[key];
+    if (!next) return;
+
+    next.volume = this.muted ? 0 : this.bgmVolume;
+    next.currentTime = 0;
+    if (this.unlocked && !this.muted) {
+      next.play().catch(() => {});
+    }
+  }
+
+  getTrackTitle(key) {
+    const k = key || this.currentTrackKey;
+    return this.trackMeta[k] ? this.trackMeta[k].title : '';
+  }
+
+  setBGMVolume(vol) {
+    this.bgmVolume = Math.max(0.0, Math.min(1.0, Math.round(vol * 100) / 100));
+    Object.values(this.tracks).forEach((a) => {
+      a.volume = this.muted ? 0 : this.bgmVolume;
+    });
+    return this.bgmVolume;
+  }
+
+  setSFXVolume(vol) {
+    this.sfxVolume = Math.max(0.0, Math.min(1.0, Math.round(vol * 100) / 100));
+    return this.sfxVolume;
+  }
+
+  setMuted(flag) {
+    this.muted = Boolean(flag);
+    Object.values(this.tracks).forEach((a) => {
+      a.volume = this.muted ? 0 : this.bgmVolume;
+    });
+    if (!this.muted && this.unlocked && this.currentTrackKey && this.tracks[this.currentTrackKey]) {
+      this.tracks[this.currentTrackKey].play().catch(() => {});
+    }
+    return this.muted;
+  }
+
+  adjustBGMVolume(delta) {
+    return this.setBGMVolume(Math.round((this.bgmVolume + delta) * 20) / 20);
+  }
+
+  toggleMute() {
+    return this.setMuted(!this.muted);
+  }
+
+  playTone(type, freqStart, freqEnd, duration, volume = 0.15) {
+    if (this.muted || this.sfxVolume <= 0) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const scaledVol = Math.max(0.001, volume * this.sfxVolume);
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freqStart, now);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + duration);
+
+    gain.gain.setValueAtTime(scaledVol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  playNoise(duration, volume = 0.2, filterFreq = 1200) {
+    if (this.muted || this.sfxVolume <= 0) return;
+    this.init();
+    if (!this.ctx) return;
+
+    const scaledVol = Math.max(0.001, volume * this.sfxVolume);
+    const now = this.ctx.currentTime;
+    const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    const noise = this.ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(filterFreq, now);
+    filter.frequency.exponentialRampToValueAtTime(120, now + duration);
+
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(scaledVol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+
+    noise.start(now);
+    noise.stop(now + duration);
+  }
+
+  shootPistol() {
+    this.playTone('square', 560, 130, 0.08, 0.11);
+    this.playNoise(0.05, 0.07, 2400);
+  }
+
+  shootShotgun() {
+    this.playNoise(0.22, 0.26, 1600);
+    this.playTone('sawtooth', 190, 48, 0.18, 0.16);
+  }
+
+  shootPlasma() {
+    this.playTone('sine', 980, 260, 0.16, 0.14);
+    this.playTone('triangle', 1320, 420, 0.12, 0.09);
+  }
+
+  shootRocket() {
+    this.playNoise(0.26, 0.20, 950);
+    this.playTone('sawtooth', 140, 65, 0.24, 0.14);
+  }
+
+  enemyShoot() {
+    this.playTone('square', 340, 140, 0.09, 0.06);
+  }
+
+  jump() {
+    this.playTone('triangle', 210, 460, 0.12, 0.10);
+  }
+
+  hit() {
+    this.playTone('sawtooth', 180, 70, 0.07, 0.09);
+  }
+
+  explosion() {
+    this.playNoise(0.45, 0.32, 800);
+    this.playTone('sine', 110, 28, 0.4, 0.22);
+  }
+
+  pickup() {
+    if (this.muted || this.sfxVolume <= 0) return;
+    this.init();
+    if (!this.ctx) return;
+    const notes = [440, 554, 659, 880];
+    notes.forEach((n, idx) => {
+      setTimeout(() => this.playTone('triangle', n, n * 1.04, 0.09, 0.11), idx * 55);
+    });
+  }
+
+  parrySwing() {
+    this.playNoise(0.07, 0.12, 2600);
+    this.playTone('triangle', 320, 140, 0.07, 0.10);
+  }
+
+  parryHit() {
+    // Sonido metálico agudo + golpe seco estilo ULTRAKILL
+    this.playTone('sine', 1480, 2240, 0.16, 0.24);
+    this.playTone('triangle', 980, 1760, 0.22, 0.18);
+    this.playNoise(0.11, 0.24, 3400);
+  }
+}
+
+window.sfx = new SoundFX();

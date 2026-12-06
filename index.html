@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IRON VIPER — Run &amp; Gun 2D</title>
+  <meta name="description" content="IRON VIPER: Campaña Arcade Run &amp; Gun 2D de 5 misiones, modos Hardcore y Boss Rush, banda sonora personalizada y Leaderboard Speedrun global." />
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="IRON VIPER — Run &amp; Gun 2D" />
+  <meta property="og:description" content="5 misiones arcade, modos Hardcore &amp; Boss Rush, soporte Gamepad y ranking global de speedrun en tiempo real." />
+  <meta property="og:url" content="https://iron-viper-game.pages.dev/" />
+  <meta property="og:image" content="https://iron-viper-game.pages.dev/assets/og-cover.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="IRON VIPER — Run &amp; Gun 2D" />
+  <meta name="twitter:description" content="Run &amp; Gun 2D estilo arcade con leaderboard global de speedruns." />
+  <meta name="twitter:image" content="https://iron-viper-game.pages.dev/assets/og-cover.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="page-layout">
+    <aside class="leaderboard-panel" aria-label="Tabla de clasificación Speedrun">
+      <div class="lb-header">
+        <div class="lb-title-row">
+          <span class="lb-trophy">🏆</span>
+          <h2 data-i18n="lb.title">LEADERBOARD</h2>
+        </div>
+        <span id="lbStatusBadge" class="lb-status local">MODO LOCAL</span>
+      </div>
+
+      <div class="lb-nick-box">
+        <label for="playerNickInput" data-i18n="lb.nickLabel">Tu Piloto</label>
+        <div class="lb-nick-row">
+          <input id="playerNickInput" type="text" maxlength="16" placeholder="Tu alias..." data-i18n-placeholder="lb.nickPlaceholder" autocomplete="off" />
+          <button id="saveNickBtn" type="button" data-i18n="lb.nickOk">OK</button>
+        </div>
+      </div>
+
+      <div class="lb-mode-bar" role="tablist" aria-label="Modo de juego">
+        <button class="lb-mode-btn active" data-mode="normal" type="button" data-i18n="mode.normal">NORMAL</button>
+        <button class="lb-mode-btn" data-mode="hardcore" type="button" data-i18n="mode.hardcore">HARDCORE</button>
+        <button class="lb-mode-btn" data-mode="bossrush" type="button" data-i18n="mode.bossrush">BOSS RUSH</button>
+      </div>
+
+      <div class="lb-tabs" role="tablist">
+        <button class="lb-tab active" data-cat="campaign" type="button" data-i18n="lb.tabCampaign">5 NIV.</button>
+        <button class="lb-tab" data-cat="stage_1" type="button">M1</button>
+        <button class="lb-tab" data-cat="stage_2" type="button">M2</button>
+        <button class="lb-tab" data-cat="stage_3" type="button">M3</button>
+        <button class="lb-tab" data-cat="stage_4" type="button">M4</button>
+        <button class="lb-tab" data-cat="stage_5" type="button">M5</button>
+      </div>
+
+      <div class="lb-columns">
+        <span>#</span>
+        <span data-i18n="lb.colPilot">PILOTO</span>
+        <span data-i18n="lb.colTime">TIEMPO</span>
+        <span data-i18n="lb.colPts">PTS</span>
+      </div>
+
+      <ol id="leaderboardList" class="lb-list"></ol>
+
+      <div id="lbMyRank" class="lb-my-rank hidden"></div>
+
+      <div class="lb-footer">
+        <div id="lbToast" class="lb-toast" data-i18n="lb.hintDefault">Completa una misión para registrar tu tiempo.</div>
+        <button id="refreshLeaderboardBtn" class="lb-refresh" type="button" data-i18n="lb.refresh">↻ Actualizar</button>
+      </div>
+    </aside>
+
+    <div class="app-shell">
+      <header class="top-bar">
+        <div class="brand">
+          <span class="badge" data-i18n="brand.badge">RUN &amp; GUN</span>
+          <h1>IRON VIPER</h1>
+        </div>
+        <div class="controls-hint">
+          <span><kbd id="hintKeyLeft">A</kbd><kbd id="hintKeyRight">D</kbd> <span data-i18n="ctrl.move">Mover</span></span>
+          <span><kbd id="hintKeyJump">W</kbd>/<kbd data-i18n="ctrl.space">Espacio</kbd> <span data-i18n="ctrl.jump">Saltar</span></span>
+          <span><kbd data-i18n="ctrl.click">Clic</kbd>/<kbd id="hintKeyShoot">J</kbd> <span data-i18n="ctrl.shoot">Disparar</span></span>
+          <span><kbd id="hintKeyParry">F</kbd>/<kbd>RMB</kbd> <span data-i18n="ctrl.parry">Parry</span></span>
+          <span><kbd>1</kbd>-<kbd>4</kbd> <span data-i18n="ctrl.weapons">Armas</span></span>
+          <span><kbd>R</kbd> <span data-i18n="ctrl.resetLevel">Reset Nivel</span></span>
+          <span><kbd>T</kbd> <span data-i18n="ctrl.resetRun">Reset Run</span></span>
+          <span><kbd>F1</kbd>-<kbd>F5</kbd> <span data-i18n="ctrl.stage">Nivel</span></span>
+          <span><kbd>M</kbd> <span data-i18n="ctrl.audio">Audio</span></span>
+        </div>
+        <div class="top-actions">
+          <button id="fullscreenBtn" class="fullscreen-btn" type="button" aria-label="Pantalla completa" title="Pantalla completa / Fullscreen">⛶</button>
+
+          <div id="settingsWrap" class="settings-wrap">
+            <button id="settingsToggleBtn" class="settings-toggle" type="button" aria-expanded="false" aria-controls="settingsDropdown">
+              <span class="settings-gear" aria-hidden="true">⚙</span>
+              <span data-i18n="set.btn">Config</span>
+              <span class="settings-caret" aria-hidden="true">▾</span>
+            </button>
+            <div id="settingsDropdown" class="settings-dropdown hidden" role="dialog" aria-label="Configuración">
+              <div class="settings-header">
+                <span data-i18n="set.title">CONFIGURACIÓN</span>
+                <span class="settings-sub" data-i18n="set.saved">AUTO-GUARDADO</span>
+              </div>
+
+              <div class="settings-group">
+                <div class="settings-slider-row">
+                  <div class="settings-label-row">
+                    <label for="cfgBgmSlider" data-i18n="set.bgm">Volumen Música (BGM)</label>
+                    <span id="cfgBgmVal" class="settings-val">42%</span>
+                  </div>
+                  <input id="cfgBgmSlider" class="settings-range" type="range" min="0" max="100" step="5" value="42" />
+                </div>
+
+                <div class="settings-slider-row">
+                  <div class="settings-label-row">
+                    <label for="cfgSfxSlider" data-i18n="set.sfx">Volumen Efectos (SFX)</label>
+                    <span id="cfgSfxVal" class="settings-val">100%</span>
+                  </div>
+                  <input id="cfgSfxSlider" class="settings-range" type="range" min="0" max="100" step="5" value="100" />
+                </div>
+              </div>
+
+              <div class="settings-divider"></div>
+
+              <div class="settings-group">
+                <label class="settings-switch-row" for="cfgMute">
+                  <span data-i18n="set.mute">Silenciar Audio (M)</span>
+                  <input id="cfgMute" class="settings-check" type="checkbox" />
+                  <span class="switch-pill"></span>
+                </label>
+
+                <label class="settings-switch-row" for="cfgShake">
+                  <span data-i18n="set.shake">Vibración de Cámara</span>
+                  <input id="cfgShake" class="settings-check" type="checkbox" checked />
+                  <span class="switch-pill"></span>
+                </label>
+
+                <label class="settings-switch-row" for="cfgParticles">
+                  <span data-i18n="set.particles">Partículas y Casquillos</span>
+                  <input id="cfgParticles" class="settings-check" type="checkbox" checked />
+                  <span class="switch-pill"></span>
+                </label>
+
+                <label class="settings-switch-row" for="cfgScanlines">
+                  <span data-i18n="set.scanlines">Filtro Retro CRT</span>
+                  <input id="cfgScanlines" class="settings-check" type="checkbox" />
+                  <span class="switch-pill"></span>
+                </label>
+
+                <label class="settings-switch-row" for="cfgSplits">
+                  <span data-i18n="set.splits">Mostrar Splits en HUD</span>
+                  <input id="cfgSplits" class="settings-check" type="checkbox" checked />
+                  <span class="switch-pill"></span>
+                </label>
+
+                <label class="settings-switch-row" for="cfgAutoFire">
+                  <span data-i18n="set.autoFire">Auto-Disparo Continuo</span>
+                  <input id="cfgAutoFire" class="settings-check" type="checkbox" />
+                  <span class="switch-pill"></span>
+                </label>
+
+                <label class="settings-switch-row" for="cfgFps">
+                  <span data-i18n="set.fps">Monitor FPS (F9)</span>
+                  <input id="cfgFps" class="settings-check" type="checkbox" />
+                  <span class="switch-pill"></span>
+                </label>
+
+                <div class="settings-select-row">
+                  <label for="cfgTouchSelect" data-i18n="set.touch">Controles Táctiles</label>
+                  <select id="cfgTouchSelect" class="settings-select">
+                    <option value="auto" data-i18n="set.touchAuto">Auto</option>
+                    <option value="on" data-i18n="set.touchOn">Activado</option>
+                    <option value="off" data-i18n="set.touchOff">Oculto</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="settings-divider"></div>
+
+              <div class="settings-group">
+                <div class="settings-section-title" data-i18n="set.keysTitle">REMAPEO DE TECLAS</div>
+                <div class="keybind-grid">
+                  <div class="keybind-item">
+                    <span data-i18n="set.keyLeft">Izquierda</span>
+                    <button type="button" class="keybind-btn" data-bind="left">A</button>
+                  </div>
+                  <div class="keybind-item">
+                    <span data-i18n="set.keyRight">Derecha</span>
+                    <button type="button" class="keybind-btn" data-bind="right">D</button>
+                  </div>
+                  <div class="keybind-item">
+                    <span data-i18n="set.keyJump">Saltar</span>
+                    <button type="button" class="keybind-btn" data-bind="jump">W</button>
+                  </div>
+                  <div class="keybind-item">
+                    <span data-i18n="set.keyDown">Agachar</span>
+                    <button type="button" class="keybind-btn" data-bind="down">S</button>
+                  </div>
+                  <div class="keybind-item">
+                    <span data-i18n="set.keyShoot">Disparar</span>
+                    <button type="button" class="keybind-btn" data-bind="shoot">J</button>
+                  </div>
+                  <div class="keybind-item">
+                    <span data-i18n="set.keyParry">Parry</span>
+                    <button type="button" class="keybind-btn" data-bind="parry">F</button>
+                  </div>
+                  <div class="keybind-item">
+                    <span data-i18n="set.keyWpn">Arma +</span>
+                    <button type="button" class="keybind-btn" data-bind="weaponNext">Q</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="settings-footer">
+                <button id="cfgClearPbsBtn" class="settings-danger-btn" type="button" data-i18n="set.clearPbs">Borrar PBs locales</button>
+                <button id="cfgResetBtn" class="settings-reset-btn" type="button" data-i18n="set.reset">Restaurar valores</button>
+              </div>
+            </div>
+          </div>
+
+          <button id="langToggleBtn" class="lang-toggle" type="button" aria-label="Cambiar idioma / Switch language" title="Español / English">
+            <span class="lang-globe">🌐</span>
+            <span data-lang="es" class="lang-opt active">ES</span>
+            <span class="lang-sep">/</span>
+            <span data-lang="en" class="lang-opt">EN</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="stageWrapper" class="stage-wrapper">
+        <canvas id="gameCanvas" width="1024" height="576"></canvas>
+
+        <div id="touchControls" class="touch-controls" aria-hidden="true">
+          <div class="touch-pad-left">
+            <button type="button" class="touch-btn" data-touch="left">◀</button>
+            <button type="button" class="touch-btn" data-touch="down">▼</button>
+            <button type="button" class="touch-btn" data-touch="right">▶</button>
+          </div>
+          <div class="touch-pad-right">
+            <button type="button" class="touch-btn touch-small" data-touch="pause">❚❚</button>
+            <button type="button" class="touch-btn touch-small" data-touch="weapon">WPN</button>
+            <button type="button" class="touch-btn touch-parry" data-touch="parry">PRY</button>
+            <button type="button" class="touch-btn touch-action" data-touch="jump">▲</button>
+            <button type="button" class="touch-btn touch-fire" data-touch="shoot">FIRE</button>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div id="nickGateModal" class="nick-modal hidden" role="dialog" aria-modal="true" aria-labelledby="nickModalTitle">
+    <form id="nickGateForm" class="nick-modal-card">
+      <div class="nick-modal-badge" data-i18n="modal.badge">REGISTRO OBLIGATORIO</div>
+      <h2 id="nickModalTitle" data-i18n="modal.title">IDENTIFICACIÓN DE PILOTO</h2>
+      <p data-i18n-html="modal.desc">Ingresa tu alias para aparecer en la <strong>Leaderboard global</strong> antes de iniciar la misión.</p>
+      <input
+        id="nickGateInput"
+        type="text"
+        maxlength="16"
+        placeholder="Ej: Kratos, Neo, Ace..."
+        data-i18n-placeholder="modal.placeholder"
+        autocomplete="off"
+        required
+      />
+      <div id="nickGateError" class="nick-modal-error"></div>
+      <button type="submit" class="nick-modal-btn" data-i18n="modal.submit">CONFIRMAR Y JUGAR ▶</button>
+    </form>
+  </div>
+
+  <script src="i18n.js"></script>
+  <script src="assets.js"></script>
+  <script src="audio.js"></script>
+  <script src="settings.js"></script>
+  <script src="weapons.js"></script>
+  <script src="level.js"></script>
+  <script src="leaderboard.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>

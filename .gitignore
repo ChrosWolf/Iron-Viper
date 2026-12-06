@@ -1,0 +1,30 @@
+# === Datos sensibles, credenciales y variables de entorno ===
+.env
+.env.*
+!.env.example
+.dev.vars
+*.pem
+*.key
+*.p12
+*secret*
+*credentials*
+
+# === Caché, despliegues locales y CLI de Cloudflare / Supabase ===
+.cloudflare/
+.wrangler/
+.supabase/
+
+# === Respaldos comprimidos y archivos pesados ===
+*.zip
+*.7z
+*.rar
+assets/bgm/5_niveles/*.wav
+
+# === Dependencias, logs y sistema operativo / editor ===
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
