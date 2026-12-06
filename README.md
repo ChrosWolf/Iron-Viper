@@ -4,6 +4,17 @@ Shooter arcade 2D de desplazamiento lateral en HTML5 Canvas, inspirado en los cl
 
 🌐 **Jugar en vivo:** https://iron-viper-game.pages.dev
 
+## Capturas de pantalla
+
+### Combate en acción, Parry estilo ULTRAKILL y HUD de Speedrun
+![Combate en acción con Parry y HUD de Speedrun](assets/screenshots/gameplay.png)
+
+### Pantalla de título y Leaderboard global en tiempo real
+![Pantalla de título y Leaderboard global](assets/screenshots/title.png)
+
+### Panel desplegable de configuración y remapeo de teclas
+![Panel desplegable de configuración](assets/screenshots/settings.png)
+
 ## Características principales
 
 - **Campaña de 5 Misiones**: Despliegue completo desde el *Perímetro Exterior* hasta la *Ciudadela Titan*, con sub-jefes intermedios, jefes de sector, barriles explosivos, checkpoints y aliados rescatables.
