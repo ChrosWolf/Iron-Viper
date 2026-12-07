@@ -63,7 +63,7 @@
       'mode.hardcore': 'HARDCORE',
       'mode.bossrush': 'BOSS RUSH',
       'mode.descNormal': 'Campaña estándar • 100 HP • Checkpoints activos',
-      'mode.descHardcore': '60 HP • Sin Checkpoints • Enemigos +25% letales',
+      'mode.descHardcore': '60 HP • Sin Checkpoints • Escopeta inicial • Aliados = Arsenal 10s',
       'mode.descBossRush': 'Los 5 Jefes seguidos • Suministros entre combates',
       'lb.myRank': 'Tu puesto: #{rank} de {total}',
       'lb.myRankNone': 'Sin marca aún ({total} registros)',
@@ -193,7 +193,10 @@
       'vic.brTitle': '¡BOSS RUSH COMPLETADO!',
       'vic.brLine': 'Tiempo Boss Rush (5 Jefes): {time}{pb}',
       'game.parry': '+PARRY! +20 HP',
-      'game.projBoost': 'IMPULSO PROYECTIL!'
+      'game.projBoost': 'IMPULSO PROYECTIL!',
+      'game.hcLocked': '¡SOLO ESCOPETA! RESCATA ALIADO',
+      'game.hcArsenal10s': '¡ARSENAL COMPLETO 10s!',
+      'game.hcArsenalEnd': '¡TIEMPO AGOTADO: SOLO ESCOPETA!'
     },
 
     en: {
@@ -256,7 +259,7 @@
       'mode.hardcore': 'HARDCORE',
       'mode.bossrush': 'BOSS RUSH',
       'mode.descNormal': 'Standard campaign • 100 HP • Checkpoints enabled',
-      'mode.descHardcore': '60 HP • No Checkpoints • Enemies +25% lethal',
+      'mode.descHardcore': '60 HP • No Checkpoints • Shotgun start • Allies = All Weapons 10s',
       'mode.descBossRush': 'All 5 Bosses back-to-back • Refills between fights',
       'lb.myRank': 'Your rank: #{rank} of {total}',
       'lb.myRankNone': 'No run yet ({total} entries)',
@@ -386,7 +389,10 @@
       'vic.brTitle': 'BOSS RUSH COMPLETE!',
       'vic.brLine': 'Boss Rush Time (5 Bosses): {time}{pb}',
       'game.parry': '+PARRY! +20 HP',
-      'game.projBoost': 'PROJECTILE BOOST!'
+      'game.projBoost': 'PROJECTILE BOOST!',
+      'game.hcLocked': 'SHOTGUN ONLY! FREE AN ALLY',
+      'game.hcArsenal10s': 'FULL ARSENAL 10s!',
+      'game.hcArsenalEnd': 'TIME UP: SHOTGUN ONLY!'
     }
   };
 

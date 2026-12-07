@@ -332,6 +332,7 @@
     parryFlash: 0,
     arsenal: [],
     weaponIndex: 0,
+    hardcoreArsenalTimer: 0,
     player: null,
     platforms: [],
     pits: [],
@@ -563,27 +564,34 @@
     state.timerRunning = true;
     state.lastStageDelta = null;
     state.lastStageNewPB = false;
+    state.hardcoreArsenalTimer = 0;
 
     if (!carryOver || !state.arsenal.length) {
       state.arsenal = window.cloneArsenal();
-      state.weaponIndex = 0;
+      state.weaponIndex = isHardcore ? 1 : 0;
     } else {
+      if (isHardcore) {
+        state.weaponIndex = 1;
+      }
       const rockets = state.arsenal[3];
       if (rockets) {
-        rockets.ammo = Math.min(rockets.maxAmmo, rockets.ammo + 8);
+        rockets.ammo = Math.min(rockets.maxAmmo, rockets.ammo + (isHardcore ? 3 : 8));
       }
     }
 
     const maxHp = isHardcore ? 60 : 100;
     const nextHp = (carryOver && state.player && state.player.hp > 0)
-      ? Math.min(maxHp, state.player.hp + (isHardcore ? 30 : 50))
+      ? Math.min(maxHp, state.player.hp + (isHardcore ? 20 : 50))
       : maxHp;
 
     state.player = createPlayer(nextHp, maxHp);
     state.platforms = lvl.platforms;
     state.pits = lvl.pits;
     state.barrels = lvl.barrels.map((b, idx) => ({ ...b, maxHp: b.hp, id: 5000 + idx }));
-    state.pickups = lvl.pickups.map((p) => ({ ...p, bob: Math.random() * 6.28 }));
+    const stagePickups = isHardcore
+      ? lvl.pickups.filter((_, idx) => idx % 3 === 0)
+      : lvl.pickups;
+    state.pickups = stagePickups.map((p) => ({ ...p, bob: Math.random() * 6.28 }));
     state.hostages = (lvl.hostages || []).map((h, idx) => ({
       ...h,
       id: 7000 + idx,
@@ -691,8 +699,9 @@
     state.isFullCampaignRun = (startStage === 0);
     state.lastCampaignDelta = null;
     state.lastCampaignNewPB = false;
+    state.hardcoreArsenalTimer = 0;
     state.arsenal = window.cloneArsenal();
-    state.weaponIndex = 0;
+    state.weaponIndex = state.gameMode === 'hardcore' ? 1 : 0;
     loadStage(startStage, false);
     state.mode = 'playing';
   }
@@ -713,8 +722,16 @@
     });
   }
 
+  function isWeaponUnlocked(index) {
+    return state.gameMode !== 'hardcore' || index === 1 || state.hardcoreArsenalTimer > 0;
+  }
+
   function selectWeapon(index) {
     if (index < 0 || index >= state.arsenal.length) return;
+    if (!isWeaponUnlocked(index)) {
+      addFloatingText(state.player.x + state.player.w / 2, state.player.y - 16, tr('game.hcLocked'), '#fb923c');
+      return;
+    }
     const w = state.arsenal[index];
     if (!w.infinite && w.ammo <= 0) {
       addFloatingText(state.player.x + state.player.w / 2, state.player.y - 14, tr('game.noAmmo'), '#f87171');
@@ -731,7 +748,7 @@
     for (let tries = 0; tries < len; tries++) {
       const next = (state.weaponIndex + step * (tries + 1) + len * 4) % len;
       const cand = state.arsenal[next];
-      if (cand.infinite || cand.ammo > 0) {
+      if (isWeaponUnlocked(next) && (cand.infinite || cand.ammo > 0)) {
         selectWeapon(next);
         return;
       }
@@ -862,7 +879,8 @@
       spawnParticles(cx, cy, 14, '#f97316', 50, 230, 0.45, 4.0, 0.4);
       addFloatingText(cx, cy - 12, `+${e.score}`, '#fde047');
 
-      if (Math.random() < 0.25) {
+      const dropChance = state.gameMode === 'hardcore' ? 0.08 : 0.25;
+      if (Math.random() < dropChance) {
         const dropRocket = Math.random() < 0.55;
         state.pickups.push({
           x: cx - 13,
@@ -900,11 +918,15 @@
       }
       showSplitBanner(`${tr('hud.splitLabel')} ${formatSpeedrunTime(state.stageTime)}`, midDelta);
 
-      // Soltar botín pesado garantizado al vencer al Sub-Jefe
-      state.pickups.push(
-        { x: cx - 36, y: 458, type: 'rockets', label: tr('game.pickupRockets'), bob: 0 },
-        { x: cx + 12, y: 458, type: 'overdrive', label: tr('game.pickupOverdrive'), bob: 1.5 }
-      );
+      // Soltar botín garantizado al vencer al Sub-Jefe (reducido en Hardcore)
+      if (state.gameMode === 'hardcore') {
+        state.pickups.push({ x: cx - 12, y: 458, type: 'health', label: tr('game.pickupHealth'), bob: 0 });
+      } else {
+        state.pickups.push(
+          { x: cx - 36, y: 458, type: 'rockets', label: tr('game.pickupRockets'), bob: 0 },
+          { x: cx + 12, y: 458, type: 'overdrive', label: tr('game.pickupOverdrive'), bob: 1.5 }
+        );
+      }
     }
   }
 
@@ -1055,7 +1077,7 @@
     const p = state.player;
     const w = state.arsenal[state.weaponIndex];
     if (!w.infinite && w.ammo <= 0) {
-      selectWeapon(0);
+      selectWeapon(isWeaponUnlocked(0) ? 0 : 1);
       return;
     }
 
@@ -1123,7 +1145,7 @@
 
     if (!w.infinite && w.ammo <= 0) {
       addFloatingText(p.x + p.w * 0.5, p.y - 18, tr('game.rocketsEmpty'), '#fb7185');
-      selectWeapon(0);
+      selectWeapon(isWeaponUnlocked(0) ? 0 : 1);
     }
   }
 
@@ -1517,6 +1539,25 @@
     window.sfx.pickup();
     addSpriteFX('fxCharged', h.x + 16, h.y + 22, 63, 48, 6, 20, 1.1);
     addFloatingText(h.x + 16, h.y - 14, tr('game.thanks'), '#fde047');
+
+    if (state.gameMode === 'hardcore') {
+      state.hardcoreArsenalTimer = 10.0;
+      const rWeapon = state.arsenal[3];
+      if (rWeapon) {
+        rWeapon.ammo = Math.min(rWeapon.maxAmmo, Math.max(5, rWeapon.ammo + 5));
+      }
+      addFloatingText(h.x + 16, h.y - 34, tr('game.hcArsenal10s'), '#38bdf8');
+      if (Math.random() < 0.45) {
+        state.pickups.push({
+          x: h.x + 18,
+          y: h.y + 16,
+          type: 'health',
+          label: tr('game.pickupHealth'),
+          bob: 0
+        });
+      }
+      return;
+    }
 
     const roll = Math.random();
     const dropType = roll < 0.50 ? 'rockets' : roll < 0.82 ? 'health' : 'overdrive';
@@ -2186,6 +2227,14 @@
     if (state.timerRunning) {
       state.stageTime += dt;
       state.campaignTime += dt;
+    }
+
+    if (state.hardcoreArsenalTimer > 0) {
+      state.hardcoreArsenalTimer = Math.max(0, state.hardcoreArsenalTimer - dt);
+      if (state.hardcoreArsenalTimer === 0 && state.gameMode === 'hardcore' && state.weaponIndex !== 1) {
+        state.weaponIndex = 1;
+        addFloatingText(state.player.x + state.player.w * 0.5, state.player.y - 18, tr('game.hcArsenalEnd'), '#fb923c');
+      }
     }
 
     updatePlayer(dt);
@@ -2981,21 +3030,32 @@
 
     state.arsenal.forEach((w, idx) => {
       const cx = startX + idx * (cardW + gap);
+      const unlocked = isWeaponUnlocked(idx);
       const selected = idx === state.weaponIndex;
-      ctx.fillStyle = selected ? 'rgba(30, 41, 59, 0.96)' : 'rgba(11, 17, 32, 0.78)';
+      ctx.fillStyle = !unlocked
+        ? 'rgba(11, 17, 32, 0.48)'
+        : selected ? 'rgba(30, 41, 59, 0.96)' : 'rgba(11, 17, 32, 0.78)';
       ctx.fillRect(cx, 14, cardW, 54);
-      ctx.strokeStyle = selected ? w.color : '#334155';
+      ctx.strokeStyle = !unlocked ? '#1e293b' : (selected ? w.color : '#334155');
       ctx.lineWidth = selected ? 2.5 : 1.2;
       ctx.strokeRect(cx, 14, cardW, 54);
 
-      ctx.fillStyle = selected ? w.color : '#94a3b8';
+      ctx.fillStyle = !unlocked ? '#475569' : (selected ? w.color : '#94a3b8');
       ctx.font = 'bold 11px Segoe UI';
       ctx.textAlign = 'left';
       ctx.fillText(`[${w.key}] ${tr(`weapon.${w.id}`)}`, cx + 8, 32);
 
-      ctx.fillStyle = '#e2e8f0';
+      ctx.fillStyle = !unlocked ? '#64748b' : '#e2e8f0';
       ctx.font = 'bold 13px Segoe UI';
-      const ammoText = w.infinite ? tr('weapon.inf') : `${w.ammo}/${w.maxAmmo}`;
+      let ammoText = w.infinite ? tr('weapon.inf') : `${w.ammo}/${w.maxAmmo}`;
+      if (!unlocked) {
+        ammoText = '🔒 10s';
+      } else if (state.gameMode === 'hardcore' && idx !== 1 && state.hardcoreArsenalTimer > 0) {
+        ctx.fillStyle = '#38bdf8';
+        ammoText = w.infinite
+          ? `⏱ ${state.hardcoreArsenalTimer.toFixed(1)}s`
+          : `${w.ammo} (${state.hardcoreArsenalTimer.toFixed(0)}s)`;
+      }
       ctx.fillText(ammoText, cx + 8, 54);
     });
 

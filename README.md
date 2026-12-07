@@ -22,7 +22,7 @@ Shooter arcade 2D de desplazamiento lateral en HTML5 Canvas, inspirado en los cl
 - **Parry estilo ULTRAKILL (`F` / Clic derecho / `B` / `LT`)**: Refleja proyectiles enemigos supercargados hacia la mira, potencia tus propios disparos (*Projectile Boost*) o contraataca cuerpo a cuerpo con *hitstop*, curación (+20 HP) y reinicio de cooldown al acertar.
 - **3 Modos de Juego**:
   - **Normal**: Campaña completa de 100 HP con checkpoints.
-  - **Hardcore**: 60 HP, sin checkpoints y enemigos más letales.
+  - **Hardcore**: 60 HP, sin checkpoints, enemigos +25% letales, menos suministros, inicio con escopeta y desbloqueo de todas las armas por 10s al liberar aliados.
   - **Boss Rush**: Los 5 jefes de sector consecutivos contra reloj.
 - **Herramientas de Speedrun & Leaderboard Global**:
   - Cronómetro integrado por misión y campaña total, comparación con récord personal (PB), *splits* en vivo, seguimiento *No-Hit* y monitor opcional de FPS (`F9`).
