@@ -78,42 +78,51 @@
       'weapon.rocket': 'COHETES',
       'weapon.inf': '∞ INF',
 
+      // Modal de historia / prólogo
+      'lore.btnTitle': 'Historia / Prólogo (H)',
+      'lore.badge': 'ARCHIVO CLASIFICADO // IRON VIPER',
+      'lore.title': 'LA TRAICIÓN DE TITAN-X',
+      'lore.p1': 'Un ingeniero descubre que el Proyecto TITAN-X, creado por el gobierno, es en realidad un plan para controlar a la población.',
+      'lore.p2': 'Tras ser traicionado y expulsado, regresa años después como IRON VIPER, decidido a usar su propio proyecto para derrocar al gobierno corrupto.',
+      'lore.p3': 'Infíltrate en 4 sectores estratégicos, destruye los nodos de la Ciudadela Titan y libera a tus antiguos compañeros para recuperar la libertad y consumar tu venganza.',
+      'lore.close': 'ENTENDIDO — IR A MISIÓN ▶',
+
       // Misiones
       'stage.1.code': 'MISIÓN 01',
       'stage.1.name': 'PERÍMETRO EXTERIOR',
       'stage.1.sub': 'Operación de desembarco largo a través del puerto cyber-industrial',
-      'stage.1.brief': 'TITAN-X selló el puerto y capturó al pelotón. Derriba al Guardián MK-I para abrir paso.',
+      'stage.1.brief': 'Años tras la traición, vuelves como IRON VIPER. Cruza el puerto, libera al equipo y derriba a Guardián MK-I.',
       'stage.1.mid': '¡Acorazado Centurión bloqueando la compuerta! Destrúyelo.',
       'stage.1.boss': 'Batería portuaria GUARDIÁN MK-I activa. ¡Rompe su defensa!',
-      'stage.1.clear': '1er nodo caído: acceso al subsuelo abierto hacia los reactores químicos.',
+      'stage.1.clear': '1er nodo destruido: acceso subterráneo abierto hacia los reactores del régimen.',
       'stage.2.code': 'MISIÓN 02',
       'stage.2.name': 'REFINERÍA TÓXICA',
       'stage.2.sub': 'Cruza los complejos químicos, canales de ácido y reactores subterráneos',
-      'stage.2.brief': 'Estos reactores alimentan el escudo de la Ciudadela. Neutraliza a VIPER-OMEGA.',
+      'stage.2.brief': 'El gobierno usó tus planos para crear a VIPER-OMEGA. Sabotea los reactores y destrúyelo.',
       'stage.2.mid': 'Tanque químico Hydra-X en ruta. Esquiva sus descargas ácidas.',
-      'stage.2.boss': 'Núcleo tóxico VIPER-OMEGA detectado. ¡Cuidado con su dash venenoso!',
-      'stage.2.clear': '2º nodo purgado: los reactores se apagan. Sube por el Puente Aéreo.',
+      'stage.2.boss': '¡Prototipo robado VIPER-OMEGA activo! Demuéstrale quién diseñó esta tecnología.',
+      'stage.2.clear': '2º nodo purgado: reactores fuera de línea. Sube por el Puente Aéreo.',
       'stage.3.code': 'MISIÓN 03',
       'stage.3.name': 'PUENTE AÉREO',
       'stage.3.sub': 'Ofensiva de largo alcance sobre la autopista orbital suspendida',
-      'stage.3.brief': 'Única vía hacia la órbita de TITAN-X. Sobrevive al puente y derriba a VALKYRIE-7.',
+      'stage.3.brief': 'Ruta hacia la Ciudadela Titan. Rescata a tus excompañeros y abate a VALKYRIE-7.',
       'stage.3.mid': 'Interceptor Kestrel bloqueando la pasarela orbital.',
       'stage.3.boss': 'VALKYRIE-7 fijó su láser orbital. ¡Haz Parry a sus misiles!',
-      'stage.3.clear': '3er nodo abatido: ruta aérea despejada hacia la megafactoría de guerra.',
+      'stage.3.clear': '3er nodo caído: vía despejada hacia la megafactoría militar del gobierno.',
       'stage.4.code': 'MISIÓN 04',
       'stage.4.name': 'FUNDICIÓN ARSENAL',
       'stage.4.sub': 'Penetra las líneas fortificadas de la megafactoría de guerra',
-      'stage.4.brief': 'Aquí se forja el ejército Mecha. Sabotea los hornos y destruye a VULCAN-REX.',
+      'stage.4.brief': 'Aquí fabrican los autómatas de control ciudadano. Sabotea los hornos y destruye a VULCAN-REX.',
       'stage.4.mid': 'Demoledor Cerberus defendiendo la línea de ensamblaje.',
-      'stage.4.boss': '¡Alerta térmica! VULCAN-REX custodia el último generador del escudo.',
-      'stage.4.clear': '4º nodo destruido: el escudo de la Ciudadela Titan acaba de colapsar.',
+      'stage.4.boss': '¡Alerta térmica! VULCAN-REX protege el último nodo de la Ciudadela Titan.',
+      'stage.4.clear': '4º nodo destruido: el escudo de la Ciudadela Titan colapsó. Es hora de ajustar cuentas.',
       'stage.5.code': 'MISIÓN FINAL',
       'stage.5.name': 'CIUDADELA TITAN',
-      'stage.5.sub': 'Asalto total a gran escala hasta el trono del Emperador Mecha',
-      'stage.5.brief': 'OBJETIVO FINAL: Llega al trono y destruye a TITAN-X para detener el Protocolo OMEGA.',
-      'stage.5.mid': 'Ejecutor Nemesis es la última guardia imperial antes de TITAN-X.',
-      'stage.5.boss': 'EMPERADOR TITAN-X frente a ti. ¡Detén el Protocolo OMEGA ahora!',
-      'stage.5.clear': 'Protocolo OMEGA anulado.',
+      'stage.5.sub': 'Asalto total hasta el núcleo central del Proyecto TITAN-X',
+      'stage.5.brief': 'OBJETIVO FINAL: Toma la Ciudadela Titan y destruye tu propio proyecto para liberar las ciudades.',
+      'stage.5.mid': 'Ejecutor Nemesis custodia la cámara central antes del Proyecto TITAN-X.',
+      'stage.5.boss': 'PROYECTO TITAN-X frente a ti. ¡Derroca al gobierno y consuma tu venganza!',
+      'stage.5.clear': 'Proyecto TITAN-X aniquilado.',
 
       // Eventos y textos del juego
       'game.noAmmo': 'SIN MUNICIÓN',
@@ -123,7 +132,7 @@
       'game.respawnCp': '¡REAPARICIÓN EN CHECKPOINT!',
       'game.midAlert': '¡SUB-JEFE: {name}!',
       'game.bossAlert': '¡ALERTA: {name}!',
-      'game.thanks': '¡GRACIAS! +400',
+      'game.thanks': '¡CAMARADA LIBRE! +400',
       'game.sos': '¡SOS!',
       'game.cpActive': 'ACTIVO',
       'game.cpControl': 'CONTROL',
@@ -151,7 +160,7 @@
       'hud.practice': 'PRÁCTICA IL',
       'hud.bossPrefix': 'JEFE DE SECTOR',
       'hud.midBossPrefix': 'SUB-JEFE INTERMEDIO',
-      'title.sub1': 'Objetivo Final: Destruye los 4 nodos y derrota a TITAN-X para frenar el Protocolo OMEGA',
+      'title.sub1': 'Objetivo Final: Destruye los 4 nodos de TITAN-X, libera a tus compañeros y derroca al régimen',
       'title.sub2': 'Armas: Pistola [1] • Escopeta [2] • Plasma [3] • Cohetes [4] • Parry [F/RMB]',
       'title.records': '⏱ RÉCORD NIVEL: {stagePB}   |   RÉCORD CAMPAÑA (5 NIVELES): {campPB}',
       'title.bgmHint': '♪ BGM: {track}   (Usa ◀ / ▶ o A / D para elegir nivel)',
@@ -173,8 +182,8 @@
       'vic.title': '¡CAMPAÑA COMPLETADA!',
       'vic.campLine': 'Tiempo Total Speedrun (5 Niveles): {time}{pb}',
       'vic.stageLine': 'Tiempo Misión Final: {time}{pb}',
-      'vic.body': '¡Destruiste al Emperador TITAN-X!\n{epilogue}\n{line}  •  Puntos: {score}',
-      'vic.epilogue': 'Protocolo OMEGA anulado: la Ciudadela colapsa y las ciudades vuelven a ser libres.',
+      'vic.body': '¡Destruiste el Proyecto TITAN-X y derrocaste al régimen!\n{epilogue}\n{line}  •  Puntos: {score}',
+      'vic.epilogue': 'La Ciudadela colapsa, tus compañeros están a salvo y las ciudades vuelven a ser libres.',
       'vic.hint': 'Presiona ESPACIO o ENTER para volver al menú principal',
 
       // Panel de configuración
@@ -220,7 +229,7 @@
       'game.hcLocked': '¡SOLO ESCOPETA! RESCATA ALIADO',
       'game.hcArsenal10s': '¡ARSENAL COMPLETO 10s!',
       'game.hcArsenalEnd': '¡TIEMPO AGOTADO: SOLO ESCOPETA!',
-      'game.titanPhase2': '¡FASE II: EMPERADOR DESATADO!'
+      'game.titanPhase2': '¡FASE II: NÚCLEO TITAN-X DESATADO!'
     },
 
     en: {
@@ -298,42 +307,51 @@
       'weapon.rocket': 'ROCKETS',
       'weapon.inf': '∞ INF',
 
+      // Story / Prologue modal
+      'lore.btnTitle': 'Story / Prologue (H)',
+      'lore.badge': 'CLASSIFIED DOSSIER // IRON VIPER',
+      'lore.title': 'THE TITAN-X BETRAYAL',
+      'lore.p1': 'An engineer uncovers that Project TITAN-X, built for the government, is in truth a weapon designed to control the population.',
+      'lore.p2': 'Betrayed and exiled, he returns years later as IRON VIPER, determined to turn his own project against the corrupt regime.',
+      'lore.p3': 'Infiltrate 4 strategic sectors, shatter the Titan Citadel power nodes, and free your former squadmates to reclaim freedom and exact your revenge.',
+      'lore.close': 'UNDERSTOOD — DEPLOY ▶',
+
       // Stages
       'stage.1.code': 'MISSION 01',
       'stage.1.name': 'OUTER PERIMETER',
       'stage.1.sub': 'Long-range landing assault through the cyber-industrial harbor',
-      'stage.1.brief': 'TITAN-X locked down the harbor and captured our squad. Break through Guardian MK-I.',
+      'stage.1.brief': 'Years after the betrayal, you return as IRON VIPER. Breach the harbor, free your team, and take down Guardian MK-I.',
       'stage.1.mid': 'Centurion Gunship blocking the inner bulkhead. Take it down!',
       'stage.1.boss': 'Harbor battery GUARDIAN MK-I online. Breach the perimeter!',
-      'stage.1.clear': '1st power node down: underground access to the chemical reactors is open.',
+      'stage.1.clear': '1st power node down: underground access to the regime reactors is open.',
       'stage.2.code': 'MISSION 02',
       'stage.2.name': 'TOXIC REFINERY',
       'stage.2.sub': 'Cross chemical plants, acid trenches, and underground reactors',
-      'stage.2.brief': 'These reactors power the Citadel shield. Survive the acid and shut down VIPER-OMEGA.',
+      'stage.2.brief': 'The government stole your blueprints to build VIPER-OMEGA. Sabotage the reactors and scrap it.',
       'stage.2.mid': 'Hydra-X chemical tank ahead. Watch out for acid bursts.',
-      'stage.2.boss': 'VIPER-OMEGA core detected. Dodge its toxic dash!',
+      'stage.2.boss': 'Stolen prototype VIPER-OMEGA online! Show it who designed this tech.',
       'stage.2.clear': '2nd power node purged: ascending toward the orbital Skybridge.',
       'stage.3.code': 'MISSION 03',
       'stage.3.name': 'SKYBRIDGE HIGHWAY',
       'stage.3.sub': 'High-altitude offensive across suspended orbital catwalks',
-      'stage.3.brief': 'Only airborne route to TITAN-X orbit. Cross the skybridge and shoot down VALKYRIE-7.',
+      'stage.3.brief': 'Skyway to the Titan Citadel. Rescue your former squadmates and shoot down VALKYRIE-7.',
       'stage.3.mid': 'Kestrel Interceptor patrolling the bridge. Hold your footing.',
       'stage.3.boss': 'VALKYRIE-7 locking orbital laser. Parry its homing missiles!',
-      'stage.3.clear': '3rd power node felled: skyway cleared to the war Foundry.',
+      'stage.3.clear': '3rd power node felled: skyway cleared toward the government war Foundry.',
       'stage.4.code': 'MISSION 04',
       'stage.4.name': 'ARSENAL FOUNDRY',
       'stage.4.sub': 'Breach the fortified lines of the heavy war megafactory',
-      'stage.4.brief': 'The Mecha army is forged here. Sabotage the furnaces and crush VULCAN-REX.',
+      'stage.4.brief': 'They build population-control mechs here. Wreck the furnaces and crush VULCAN-REX.',
       'stage.4.mid': 'Cerberus Crusher guarding the assembly lines.',
-      'stage.4.boss': 'Thermal spike! VULCAN-REX defends the final shield generator.',
-      'stage.4.clear': '4th power node shattered: the Titan Citadel shield just collapsed.',
+      'stage.4.boss': 'Thermal spike! VULCAN-REX defends the final Titan Citadel node.',
+      'stage.4.clear': '4th power node shattered: Titan Citadel shields collapsed. Time to settle the score.',
       'stage.5.code': 'FINAL MISSION',
       'stage.5.name': 'TITAN CITADEL',
-      'stage.5.sub': 'Full-scale assault straight to the Mecha Emperor throne',
-      'stage.5.brief': 'FINAL OBJECTIVE: Storm the throne and destroy TITAN-X to stop Protocol OMEGA.',
-      'stage.5.mid': 'Nemesis Enforcer is the final guard before the Emperor throne.',
-      'stage.5.boss': 'EMPEROR TITAN-X ahead. End Protocol OMEGA now!',
-      'stage.5.clear': 'Protocol OMEGA terminated.',
+      'stage.5.sub': 'All-out assault straight to the central core of Project TITAN-X',
+      'stage.5.brief': 'FINAL OBJECTIVE: Storm the Titan Citadel and destroy your own project to free the cities.',
+      'stage.5.mid': 'Nemesis Enforcer guards the central chamber before Project TITAN-X.',
+      'stage.5.boss': 'PROJECT TITAN-X ahead. Topple the corrupt regime and claim your vengeance!',
+      'stage.5.clear': 'Project TITAN-X annihilated.',
 
       // In-game events & popups
       'game.noAmmo': 'OUT OF AMMO',
@@ -343,7 +361,7 @@
       'game.respawnCp': 'CHECKPOINT RESPAWN!',
       'game.midAlert': 'MID-BOSS: {name}!',
       'game.bossAlert': 'WARNING: {name}!',
-      'game.thanks': 'THANK YOU! +400',
+      'game.thanks': 'SQUAD SAVED! +400',
       'game.sos': 'SOS!',
       'game.cpActive': 'ACTIVE',
       'game.cpControl': 'CHECK',
@@ -371,7 +389,7 @@
       'hud.practice': 'IL PRACTICE',
       'hud.bossPrefix': 'SECTOR BOSS',
       'hud.midBossPrefix': 'MID-STAGE BOSS',
-      'title.sub1': 'Final Objective: Destroy all 4 power nodes and defeat TITAN-X to stop Protocol OMEGA',
+      'title.sub1': 'Final Objective: Destroy all 4 TITAN-X nodes, free your squadmates & overthrow the regime',
       'title.sub2': 'Weapons: Blaster [1] • Shotgun [2] • Plasma [3] • Rockets [4] • Parry [F/RMB]',
       'title.records': '⏱ STAGE PB: {stagePB}   |   CAMPAIGN PB (5 STAGES): {campPB}',
       'title.bgmHint': '♪ BGM: {track}   (Use ◀ / ▶ or A / D to select stage)',
@@ -393,8 +411,8 @@
       'vic.title': 'CAMPAIGN COMPLETE!',
       'vic.campLine': 'Total Speedrun Time (5 Stages): {time}{pb}',
       'vic.stageLine': 'Final Mission Time: {time}{pb}',
-      'vic.body': 'You defeated Emperor TITAN-X!\n{epilogue}\n{line}  •  Score: {score}',
-      'vic.epilogue': 'Protocol OMEGA aborted: the Citadel collapses and the human cities are free.',
+      'vic.body': 'You destroyed Project TITAN-X and toppled the regime!\n{epilogue}\n{line}  •  Score: {score}',
+      'vic.epilogue': 'The Citadel collapses, your squadmates are safe, and the cities are free once more.',
       'vic.hint': 'Press SPACE or ENTER to return to main menu',
 
       // Settings dropdown
@@ -440,7 +458,7 @@
       'game.hcLocked': 'SHOTGUN ONLY! FREE AN ALLY',
       'game.hcArsenal10s': 'FULL ARSENAL 10s!',
       'game.hcArsenalEnd': 'TIME UP: SHOTGUN ONLY!',
-      'game.titanPhase2': 'PHASE II: EMPEROR UNLEASHED!'
+      'game.titanPhase2': 'PHASE II: TITAN-X CORE UNLEASHED!'
     }
   };
 
@@ -481,6 +499,11 @@
     document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
       const key = el.getAttribute('data-i18n-placeholder');
       el.setAttribute('placeholder', t(key));
+    });
+
+    document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+      const key = el.getAttribute('data-i18n-title');
+      el.setAttribute('title', t(key));
     });
 
     const toggleBtn = document.getElementById('langToggleBtn');

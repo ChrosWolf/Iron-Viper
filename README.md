@@ -4,6 +4,10 @@ Shooter arcade 2D de desplazamiento lateral en HTML5 Canvas, inspirado en los cl
 
 🌐 **Jugar en vivo:** https://iron-viper-game.pages.dev
 
+## Historia
+
+> Un ingeniero descubre que el **Proyecto TITAN-X**, creado por el gobierno, es en realidad un plan para controlar a la población. Tras ser traicionado y expulsado, regresa años después bajo la identidad de **IRON VIPER**, decidido a utilizar su propio proyecto para derrocar al gobierno corrupto. Para lograrlo, deberá infiltrarse en cuatro sectores estratégicos, destruir los nodos de energía de la **Ciudadela Titan** y liberar a sus antiguos compañeros. Su objetivo: recuperar la libertad de las ciudades y consumar su venganza.
+
 ## Capturas de pantalla
 
 ### Combate en acción, Parry estilo ULTRAKILL y HUD de Speedrun

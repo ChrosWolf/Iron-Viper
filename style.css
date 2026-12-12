@@ -1269,3 +1269,33 @@ kbd {
 .nick-modal-btn:active {
   transform: scale(0.98);
 }
+
+.lore-modal-card {
+  max-width: 520px;
+  border-color: #38bdf8;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78), 0 0 28px rgba(56, 189, 248, 0.22);
+  gap: 14px;
+}
+
+.lore-badge {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.55);
+  color: #38bdf8;
+}
+
+.lore-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+  background: rgba(6, 10, 20, 0.65);
+  border: 1px solid rgba(51, 65, 85, 0.7);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.lore-body p {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #e2e8f0;
+}

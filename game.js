@@ -173,8 +173,57 @@
     active: true
   };
 
+  const LORE_SEEN_KEY = 'iron_viper_lore_seen_v1';
+  const loreModalEl = document.getElementById('loreModal');
+  const loreToggleBtn = document.getElementById('loreToggleBtn');
+  const loreCloseBtn = document.getElementById('loreCloseBtn');
+  let pendingAutoLore = false;
+  try {
+    pendingAutoLore = localStorage.getItem(LORE_SEEN_KEY) !== '1';
+  } catch (_) {}
+
   function isNickGateBlocking() {
     return Boolean(window.Leaderboard && typeof window.Leaderboard.isGateOpen === 'function' && window.Leaderboard.isGateOpen());
+  }
+
+  function isLoreModalOpen() {
+    return Boolean(loreModalEl && !loreModalEl.classList.contains('hidden'));
+  }
+
+  function openLoreModal() {
+    if (!loreModalEl) return;
+    loreModalEl.classList.remove('hidden');
+    if (loreToggleBtn) loreToggleBtn.classList.add('active');
+    pendingAutoLore = false;
+  }
+
+  function closeLoreModal() {
+    if (!loreModalEl) return;
+    loreModalEl.classList.add('hidden');
+    if (loreToggleBtn) loreToggleBtn.classList.remove('active');
+    pendingAutoLore = false;
+    try {
+      localStorage.setItem(LORE_SEEN_KEY, '1');
+    } catch (_) {}
+  }
+
+  if (loreToggleBtn) {
+    loreToggleBtn.addEventListener('click', () => {
+      if (isLoreModalOpen()) closeLoreModal();
+      else openLoreModal();
+      loreToggleBtn.blur();
+    });
+  }
+  if (loreCloseBtn) {
+    loreCloseBtn.addEventListener('click', () => {
+      closeLoreModal();
+      window.sfx.init();
+    });
+  }
+  if (loreModalEl) {
+    loreModalEl.addEventListener('click', (e) => {
+      if (e.target === loreModalEl) closeLoreModal();
+    });
   }
 
   window.addEventListener('keydown', (e) => {
@@ -184,6 +233,13 @@
     if (window.GameSettings && window.GameSettings.isOpen() && e.code === 'Escape') {
       e.preventDefault();
       window.GameSettings.close();
+      return;
+    }
+    if (isLoreModalOpen()) {
+      if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyH') {
+        e.preventDefault();
+        closeLoreModal();
+      }
       return;
     }
     const activeEl = document.activeElement;
@@ -2730,6 +2786,19 @@
       updateEffects(dt);
       if (isNickGateBlocking()) {
         mouse.justClicked = false;
+        return;
+      }
+      if (pendingAutoLore && getSetting('showStory', true)) {
+        openLoreModal();
+        mouse.justClicked = false;
+        return;
+      }
+      if (isLoreModalOpen()) {
+        mouse.justClicked = false;
+        return;
+      }
+      if (justPressed['KeyH']) {
+        openLoreModal();
         return;
       }
       if (justPressed['ArrowUp'] || justPressed['KeyW'] || gpState.upPressed || touchJust.up) {

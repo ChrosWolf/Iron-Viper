@@ -86,6 +86,7 @@
           <span><kbd>M</kbd> <span data-i18n="ctrl.audio">Audio</span></span>
         </div>
         <div class="top-actions">
+          <button id="loreToggleBtn" class="fullscreen-btn" type="button" aria-label="Historia / Lore" data-i18n-title="lore.btnTitle" title="Historia / Prólogo (H)">📖</button>
           <button id="fullscreenBtn" class="fullscreen-btn" type="button" aria-label="Pantalla completa" title="Pantalla completa / Fullscreen">⛶</button>
 
           <div id="settingsWrap" class="settings-wrap">
@@ -284,6 +285,19 @@
       <div id="nickGateError" class="nick-modal-error"></div>
       <button type="submit" class="nick-modal-btn" data-i18n="modal.submit">CONFIRMAR Y JUGAR ▶</button>
     </form>
+  </div>
+
+  <div id="loreModal" class="nick-modal hidden" role="dialog" aria-modal="true" aria-labelledby="loreModalTitle">
+    <div class="nick-modal-card lore-modal-card">
+      <div class="nick-modal-badge lore-badge" data-i18n="lore.badge">ARCHIVO CLASIFICADO // IRON VIPER</div>
+      <h2 id="loreModalTitle" data-i18n="lore.title">LA TRAICIÓN DE TITAN-X</h2>
+      <div class="lore-body">
+        <p data-i18n="lore.p1">Un ingeniero descubre que el Proyecto TITAN-X, creado por el gobierno, es en realidad un plan para controlar a la población.</p>
+        <p data-i18n="lore.p2">Tras ser traicionado y expulsado, regresa años después como IRON VIPER, decidido a usar su propio proyecto para derrocar al gobierno corrupto.</p>
+        <p data-i18n="lore.p3">Infíltrate en 4 sectores estratégicos, destruye los nodos de la Ciudadela Titan y libera a tus antiguos compañeros para recuperar la libertad y consumar tu venganza.</p>
+      </div>
+      <button id="loreCloseBtn" type="button" class="nick-modal-btn" data-i18n="lore.close">ENTENDIDO — IR A MISIÓN ▶</button>
+    </div>
   </div>
 
   <script src="i18n.js"></script>
