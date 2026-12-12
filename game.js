@@ -500,8 +500,9 @@
     state.checkpoints = [];
     state.enemies = [];
     state.midBoss = null;
-    state.boss = {
+    state.boss = createBossState({
       name: meta.bossName,
+      archetype: meta.bossArchetype || 'guardian',
       x: arenaW - 310,
       y: 255,
       w: 176,
@@ -516,15 +517,8 @@
       minPatrolX: arenaW - 435,
       maxPatrolX: arenaW - 200,
       active: true,
-      defeated: false,
-      baseY: 255,
-      id: 9999,
-      dir: -1,
-      attackTimer: 1.2,
-      pattern: 0,
-      hitFlash: 0,
-      aimAngle: Math.PI
-    };
+      defeated: false
+    }, false);
     state.bullets = [];
     state.shells = [];
     state.particles = [];
@@ -537,6 +531,42 @@
     if (window.Leaderboard && typeof window.Leaderboard.setActiveMode === 'function') {
       window.Leaderboard.setActiveMode('bossrush');
     }
+  }
+
+  function createBossState(raw, isHardcore) {
+    const hp = isHardcore ? Math.round(raw.hp * 1.18) : raw.hp;
+    return {
+      ...raw,
+      archetype: raw.archetype || 'guardian',
+      hp,
+      maxHp: hp,
+      fireScale: isHardcore ? raw.fireScale * 0.82 : raw.fireScale,
+      baseY: raw.y,
+      id: 9999,
+      dir: -1,
+      attackTimer: 1.25,
+      pattern: 0,
+      hitFlash: 0,
+      aimAngle: Math.PI,
+      burstLeft: 0,
+      burstGap: 0,
+      dashPhase: 'none',
+      dashTimer: 0,
+      dashDir: -1,
+      dashDropTimer: 0,
+      laserPhase: 'none',
+      laserTimer: 0,
+      laserAngle: Math.PI,
+      laserSpread: 0,
+      laserHitTick: 0,
+      slamPhase: 'none',
+      slamTimer: 0,
+      spiralPhase: 0,
+      phase2: false,
+      satAngle: 0,
+      arenaLeft: (raw.arenaMinX || 60) + 36,
+      arenaRight: (raw.maxPatrolX || 960) + 20
+    };
   }
 
   function loadStage(stageIdx, carryOver = false) {
@@ -618,19 +648,7 @@
       hitFlash: 0,
       aimAngle: Math.PI
     } : null;
-    state.boss = {
-      ...lvl.boss,
-      hp: isHardcore ? Math.round(lvl.boss.hp * 1.18) : lvl.boss.hp,
-      maxHp: isHardcore ? Math.round(lvl.boss.hp * 1.18) : lvl.boss.maxHp,
-      fireScale: isHardcore ? lvl.boss.fireScale * 0.82 : lvl.boss.fireScale,
-      baseY: lvl.boss.y,
-      id: 9999,
-      dir: -1,
-      attackTimer: 1.3,
-      pattern: 0,
-      hitFlash: 0,
-      aimAngle: Math.PI
-    };
+    state.boss = createBossState(lvl.boss, isHardcore);
     state.bullets = [];
     state.shells = [];
     state.particles = [];
@@ -1274,6 +1292,11 @@
         bl.age = 0;
         bl.hitIds.clear();
         bl.parried = true;
+        bl.gravity = 0;
+        bl.bounces = 0;
+        bl.homing = 0;
+        bl.groundWave = false;
+        bl.style = 'parried';
         onParrySuccess(bl.x, bl.y, tr('game.parry'), false);
         return;
       }
@@ -1580,7 +1603,7 @@
     return false;
   }
 
-  function spawnEnemyBullet(x, y, angle, speed = 410, damage = 12, radius = 5.5, color = '#f43f5e') {
+  function spawnEnemyBullet(x, y, angle, speed = 410, damage = 12, radius = 5.5, color = '#f43f5e', opts = {}) {
     state.bullets.push({
       fromPlayer: false,
       x,
@@ -1590,11 +1613,16 @@
       radius,
       damage,
       color,
-      glow: '#fb7185',
-      life: 3.0,
+      glow: opts.glow || '#fb7185',
+      life: opts.life || 3.2,
       age: 0,
       pierce: 1,
       explosive: 0,
+      gravity: opts.gravity || 0,
+      bounces: opts.bounces || 0,
+      homing: opts.homing || 0,
+      groundWave: Boolean(opts.groundWave),
+      style: opts.style || 'default',
       hitIds: new Set()
     });
   }
@@ -1783,6 +1811,48 @@
     }
   }
 
+  function distPointToRay(px, py, ox, oy, ang, maxLen = 1100) {
+    const dx = Math.cos(ang);
+    const dy = Math.sin(ang);
+    const t = Math.max(0, Math.min(maxLen, (px - ox) * dx + (py - oy) * dy));
+    const nx = ox + dx * t;
+    const ny = oy + dy * t;
+    return Math.hypot(px - nx, py - ny);
+  }
+
+  function updateBossLaser(b, ox, oy, dt) {
+    if (b.laserPhase === 'none') return false;
+    b.laserTimer -= dt;
+    if (b.laserPhase === 'aim') {
+      if (b.laserTimer <= 0) {
+        b.laserPhase = 'fire';
+        b.laserTimer = 0.38;
+        b.laserHitTick = 0;
+        state.shake = Math.max(state.shake, 11);
+        window.sfx.shootPlasma();
+      }
+      return true;
+    }
+    if (b.laserPhase === 'fire') {
+      const p = state.player;
+      const pcx = p.x + p.w * 0.5;
+      const pcy = p.y + p.h * 0.5;
+      b.laserHitTick -= dt;
+      const rays = b.laserSpread > 0 ? [b.laserAngle - b.laserSpread, b.laserAngle + b.laserSpread] : [b.laserAngle];
+      for (const rayAng of rays) {
+        if (distPointToRay(pcx, pcy, ox, oy, rayAng, 1100) < 22 && b.laserHitTick <= 0) {
+          damagePlayer(18);
+          b.laserHitTick = 0.25;
+        }
+      }
+      if (b.laserTimer <= 0) {
+        b.laserPhase = 'none';
+      }
+      return true;
+    }
+    return false;
+  }
+
   function updateBoss(dt) {
     const b = state.boss;
     if (!b || b.defeated) return;
@@ -1798,51 +1868,255 @@
     if (!b.active) return;
 
     b.hitFlash = Math.max(0, b.hitFlash - dt);
+    b.satAngle += dt * (b.phase2 ? 3.2 : 2.1);
 
-    const enraged = b.hp < b.maxHp * 0.45 ? 1.3 : 1.0;
-    b.x += b.dir * b.speed * enraged * dt;
-    if (b.x < b.minPatrolX) {
-      b.x = b.minPatrolX;
-      b.dir = 1;
-    } else if (b.x > b.maxPatrolX) {
-      b.x = b.maxPatrolX;
-      b.dir = -1;
-    }
-    b.y = b.baseY + Math.sin(state.time * (2.3 + state.stageIndex * 0.25)) * 36;
-
-    const coreX = b.x + b.w * 0.5;
-    const coreY = b.y + b.h * 0.78;
+    const enraged = b.hp < b.maxHp * 0.48 ? 1.28 : 1.0;
+    const arch = b.archetype || 'guardian';
     const px = p.x + p.w * 0.5;
     const py = p.y + p.h * 0.5;
+
+    // Titan-X Despertar Fase 2 (< 55% HP)
+    if (arch === 'titan' && !b.phase2 && b.hp <= b.maxHp * 0.55) {
+      b.phase2 = true;
+      state.shake = Math.max(state.shake, 16);
+      addShockwave(b.x + b.w * 0.5, b.y + b.h * 0.5, 190, '#e879f9');
+      addFloatingText(b.x + b.w * 0.5, b.y - 24, tr('game.titanPhase2'), '#e879f9');
+      window.sfx.explosion();
+    }
+
+    // Movimiento único por arquetipo de jefe
+    let lockActions = false;
+    if (arch === 'viper' && b.dashPhase !== 'none') {
+      lockActions = true;
+      b.dashTimer -= dt;
+      if (b.dashPhase === 'windup') {
+        if (b.dashTimer <= 0) {
+          b.dashPhase = 'dash';
+          b.dashTimer = 0.62;
+          b.dashDropTimer = 0;
+          window.sfx.shootShotgun();
+        }
+      } else if (b.dashPhase === 'dash') {
+        b.x += b.dashDir * 680 * dt;
+        b.dashDropTimer -= dt;
+        if (b.dashDropTimer <= 0) {
+          b.dashDropTimer = 0.11;
+          spawnEnemyBullet(b.x + b.w * 0.5, b.y + b.h, Math.PI * 0.5, 290, 14, 7, '#4ade80', { style: 'acid', gravity: 0.45 });
+        }
+        if (b.x < b.arenaLeft) { b.x = b.arenaLeft; b.dashPhase = 'none'; }
+        else if (b.x > b.arenaRight - b.w) { b.x = b.arenaRight - b.w; b.dashPhase = 'none'; }
+        else if (b.dashTimer <= 0) { b.dashPhase = 'none'; }
+      }
+    } else if (arch === 'vulcan' && b.slamPhase !== 'none') {
+      lockActions = true;
+      b.slamTimer -= dt;
+      if (b.slamPhase === 'rise') {
+        b.y += (105 - b.y) * Math.min(1, dt * 6);
+        b.x += ((px - b.w * 0.5) - b.x) * Math.min(1, dt * 2.5);
+        b.x = Math.max(b.arenaLeft, Math.min(b.arenaRight - b.w, b.x));
+        if (b.slamTimer <= 0) {
+          b.slamPhase = 'fall';
+          b.slamTimer = 0.5;
+        }
+      } else if (b.slamPhase === 'fall') {
+        b.y += 960 * dt;
+        if (b.y >= window.GROUND_Y - b.h) {
+          b.y = window.GROUND_Y - b.h;
+          b.slamPhase = 'recover';
+          b.slamTimer = 0.45;
+          state.shake = Math.max(state.shake, 18);
+          window.sfx.explosion();
+          addShockwave(b.x + b.w * 0.5, window.GROUND_Y - 8, 120, '#fb923c');
+          spawnParticles(b.x + b.w * 0.5, window.GROUND_Y - 12, 22, '#fb923c', 60, 290, 0.5, 4.5, 0.35);
+          // Ondas sísmicas rasantes hacia ambos lados
+          spawnEnemyBullet(b.x + 20, window.GROUND_Y - 14, Math.PI, 420, 16, 12, '#fb923c', { groundWave: true, life: 2.2, style: 'wave' });
+          spawnEnemyBullet(b.x + b.w - 20, window.GROUND_Y - 14, 0, 420, 16, 12, '#fb923c', { groundWave: true, life: 2.2, style: 'wave' });
+        }
+      } else if (b.slamPhase === 'recover') {
+        b.y += (b.baseY - b.y) * Math.min(1, dt * 5);
+        if (b.slamTimer <= 0) {
+          b.slamPhase = 'none';
+        }
+      }
+    } else if (arch === 'viper') {
+      // Figura de 8 ágil
+      const span = (b.arenaRight - b.w - b.arenaLeft) * 0.45;
+      const midX = b.arenaLeft + span;
+      b.x = midX + Math.sin(state.time * 1.45 * enraged) * span;
+      b.y = (b.baseY - 18) + Math.sin(state.time * 2.9 * enraged) * 58;
+    } else if (arch === 'valkyrie') {
+      // Vuelo alto en picadas dinámicas
+      b.x += b.dir * b.speed * 1.25 * enraged * dt;
+      if (b.x < b.arenaLeft) { b.x = b.arenaLeft; b.dir = 1; }
+      else if (b.x > b.arenaRight - b.w) { b.x = b.arenaRight - b.w; b.dir = -1; }
+      b.y = (b.baseY - 46) + Math.sin(state.time * 3.1) * 48;
+    } else {
+      // Patrulla horizontal clásica para Guardián, Vulcan (normal) y Titan
+      b.x += b.dir * b.speed * enraged * dt;
+      if (b.x < b.minPatrolX) {
+        b.x = b.minPatrolX;
+        b.dir = 1;
+      } else if (b.x > b.maxPatrolX) {
+        b.x = b.maxPatrolX;
+        b.dir = -1;
+      }
+      const bobAmp = arch === 'titan' ? 42 : arch === 'vulcan' ? 28 : 22;
+      b.y = b.baseY + Math.sin(state.time * (2.2 + state.stageIndex * 0.25)) * bobAmp;
+    }
+
+    const coreX = b.x + b.w * 0.5;
+    const coreY = b.y + b.h * 0.72;
     b.aimAngle = Math.atan2(py - coreY, px - coreX);
 
-    b.attackTimer -= dt;
-    if (b.attackTimer <= 0) {
-      b.pattern = (b.pattern + 1) % 3;
-      const spreadCount = state.stageIndex >= 3 ? 3 : 2;
+    if (updateBossLaser(b, coreX, coreY, dt)) {
+      lockActions = true;
+    }
 
-      if (b.pattern === 0) {
-        for (let k = -spreadCount; k <= spreadCount; k++) {
-          spawnEnemyBullet(coreX, coreY, b.aimAngle + k * 0.15, 425 + state.stageIndex * 18, 14, 6.5, '#f43f5e');
-        }
-        window.sfx.shootPlasma();
-        b.attackTimer = 1.45 * b.fireScale;
-      } else if (b.pattern === 1) {
-        spawnEnemyBullet(b.x + 28, b.y + b.h * 0.72, b.aimAngle - 0.08, 495 + state.stageIndex * 16, 15, 7, '#fb923c');
-        spawnEnemyBullet(b.x + b.w - 28, b.y + b.h * 0.72, b.aimAngle + 0.08, 495 + state.stageIndex * 16, 15, 7, '#fb923c');
-        if (state.stageIndex >= 2) {
-          spawnEnemyBullet(coreX, coreY, b.aimAngle, 530, 15, 7, '#fbbf24');
-        }
-        window.sfx.shootShotgun();
-        b.attackTimer = 1.12 * b.fireScale;
-      } else {
-        spawnEnemyBullet(coreX, coreY, b.aimAngle, 515 + state.stageIndex * 15, 16, 7.5, '#c084fc');
-        const maxDrones = state.stageIndex >= 4 ? 3 : 2;
-        if (state.enemies.length < maxDrones) {
-          state.enemies.push(createEnemy({ type: 'drone', x: b.x - 30, y: 205 }, Date.now(), 1 + state.stageIndex * 0.1));
-        }
+    // Ráfaga continua del Guardián MK-I
+    if (b.burstLeft > 0) {
+      b.burstGap -= dt;
+      if (b.burstGap <= 0) {
+        b.burstLeft--;
+        b.burstGap = 0.11;
+        const spread = (Math.random() - 0.5) * 0.08;
+        spawnEnemyBullet(coreX - 24, coreY, b.aimAngle + spread, 490, 12, 5.5, '#22d3ee', { style: 'mortar' });
         window.sfx.enemyShoot();
-        b.attackTimer = 1.60 * b.fireScale;
+      }
+    }
+
+    b.attackTimer -= dt;
+    if (!lockActions && b.attackTimer <= 0) {
+      b.pattern = (b.pattern + 1) % 3;
+
+      if (arch === 'guardian') {
+        if (b.pattern === 0) {
+          b.burstLeft = enraged > 1 ? 6 : 5;
+          b.burstGap = 0;
+          b.attackTimer = 1.45 * b.fireScale;
+        } else if (b.pattern === 1) {
+          // Morteros parabólicos sobre pasarelas
+          for (let k = -1; k <= 1; k++) {
+            const mAng = -Math.PI * 0.72 + k * 0.16;
+            spawnEnemyBullet(coreX, b.y + 32, mAng, 430 + k * 55, 16, 8.5, '#fb923c', { gravity: 0.92, style: 'mortar', life: 3.4 });
+          }
+          window.sfx.shootShotgun();
+          b.attackTimer = 1.55 * b.fireScale;
+        } else {
+          for (let k = -2; k <= 2; k++) {
+            spawnEnemyBullet(coreX, coreY, b.aimAngle + k * 0.16, 420, 13, 6.5, '#38bdf8');
+          }
+          if (state.enemies.length < 2) {
+            state.enemies.push(createEnemy({ type: 'drone', x: b.x - 24, y: 205 }, Date.now(), 1));
+          }
+          window.sfx.shootPlasma();
+          b.attackTimer = 1.50 * b.fireScale;
+        }
+      } else if (arch === 'viper') {
+        if (b.pattern === 0) {
+          // Orbes de ácido que rebotan en el piso
+          for (let k = -1; k <= 1; k++) {
+            spawnEnemyBullet(coreX, coreY, b.aimAngle + k * 0.2, 390, 15, 8.5, '#4ade80', { bounces: 2, gravity: 0.88, style: 'acid', life: 4.0 });
+          }
+          window.sfx.shootShotgun();
+          b.attackTimer = 1.45 * b.fireScale;
+        } else if (b.pattern === 1) {
+          // Espiral tóxica de 8 esferas
+          b.spiralPhase += 0.42;
+          for (let k = 0; k < 8; k++) {
+            const ang = b.spiralPhase + (k * Math.PI * 2) / 8;
+            spawnEnemyBullet(coreX, coreY, ang, 340, 13, 6.5, '#a3e635', { style: 'acid' });
+          }
+          window.sfx.shootPlasma();
+          b.attackTimer = 1.25 * b.fireScale;
+        } else {
+          // Dash horizontal venenoso
+          b.dashDir = coreX > (b.arenaLeft + b.arenaRight) * 0.5 ? -1 : 1;
+          b.dashPhase = 'windup';
+          b.dashTimer = 0.46;
+          b.attackTimer = 1.65 * b.fireScale;
+        }
+      } else if (arch === 'valkyrie') {
+        if (b.pattern === 0) {
+          // Láser telegrafiado de precisión
+          b.laserAngle = b.aimAngle;
+          b.laserSpread = 0;
+          b.laserPhase = 'aim';
+          b.laserTimer = 0.72;
+          b.attackTimer = 1.75 * b.fireScale;
+        } else if (b.pattern === 1) {
+          // 3 Misiles buscadores dorados (ideales para hacer Parry)
+          for (let k = -1; k <= 1; k++) {
+            spawnEnemyBullet(coreX + k * 28, coreY, b.aimAngle + k * 0.45, 315, 16, 7.5, '#fbbf24', { homing: 2.35, style: 'missile', life: 3.4 });
+          }
+          window.sfx.shootRocket();
+          b.attackTimer = 1.65 * b.fireScale;
+        } else {
+          for (let k = -2; k <= 2; k++) {
+            spawnEnemyBullet(coreX, coreY, Math.PI * 0.55 + k * 0.18, 470, 14, 6, '#38bdf8');
+          }
+          window.sfx.shootPlasma();
+          b.attackTimer = 1.15 * b.fireScale;
+        }
+      } else if (arch === 'vulcan') {
+        if (b.pattern === 0) {
+          // Impacto sísmico con ondas de fuego
+          b.slamPhase = 'rise';
+          b.slamTimer = 0.48;
+          b.attackTimer = 1.85 * b.fireScale;
+        } else if (b.pattern === 1) {
+          // Lluvia de meteoros explosivos
+          for (let k = 0; k < 5; k++) {
+            const ang = -Math.PI * 0.52 - 0.14 * (k + 1);
+            spawnEnemyBullet(coreX, b.y + 20, ang, 410 + k * 65, 16, 9.5, '#f97316', { gravity: 1.05, style: 'meteor', life: 3.6 });
+          }
+          window.sfx.shootRocket();
+          b.attackTimer = 1.65 * b.fireScale;
+        } else {
+          // Triple esfera gigante infernal
+          for (let k = -1; k <= 1; k++) {
+            spawnEnemyBullet(coreX, coreY, b.aimAngle + k * 0.22, 360, 18, 10.5, '#ef4444', { style: 'meteor' });
+          }
+          window.sfx.shootShotgun();
+          b.attackTimer = 1.35 * b.fireScale;
+        }
+      } else {
+        // EMPERADOR TITAN-X (Misión Final / Boss Rush #5)
+        const sx1 = coreX + Math.cos(b.satAngle) * 112;
+        const sy1 = (b.y + b.h * 0.5) + Math.sin(b.satAngle) * 58;
+        const sx2 = coreX + Math.cos(b.satAngle + Math.PI) * 112;
+        const sy2 = (b.y + b.h * 0.5) + Math.sin(b.satAngle + Math.PI) * 58;
+
+        if (b.pattern === 0) {
+          b.spiralPhase += 0.35;
+          const count = b.phase2 ? 10 : 7;
+          for (let k = 0; k < count; k++) {
+            spawnEnemyBullet(coreX, coreY, b.spiralPhase + (k * Math.PI * 2) / count, 390, 15, 7, '#e879f9', { style: 'imperial' });
+          }
+          spawnEnemyBullet(sx1, sy1, Math.atan2(py - sy1, px - sx1), 490, 14, 6.5, '#fbbf24');
+          spawnEnemyBullet(sx2, sy2, Math.atan2(py - sy2, px - sx2), 490, 14, 6.5, '#fbbf24');
+          window.sfx.shootPlasma();
+          b.attackTimer = (b.phase2 ? 1.05 : 1.35) * b.fireScale;
+        } else if (b.pattern === 1) {
+          b.laserAngle = b.aimAngle;
+          b.laserSpread = b.phase2 ? 0.22 : 0;
+          b.laserPhase = 'aim';
+          b.laserTimer = b.phase2 ? 0.62 : 0.72;
+          b.attackTimer = 1.75 * b.fireScale;
+        } else {
+          spawnEnemyBullet(sx1, sy1, Math.atan2(py - sy1, px - sx1), 320, 16, 7.5, '#f43f5e', { homing: 2.2, style: 'missile', life: 3.2 });
+          spawnEnemyBullet(sx2, sy2, Math.atan2(py - sy2, px - sx2), 320, 16, 7.5, '#f43f5e', { homing: 2.2, style: 'missile', life: 3.2 });
+          if (b.phase2) {
+            // Blink imperial hacia el lado opuesto de la arena
+            addSpriteFX('fxCharged', coreX, b.y + b.h * 0.5, 63, 48, 6, 22, 1.8);
+            b.x = coreX > (b.minPatrolX + b.maxPatrolX) * 0.5 ? b.minPatrolX + 20 : b.maxPatrolX - 20;
+            addShockwave(b.x + b.w * 0.5, b.y + b.h * 0.5, 95, '#e879f9');
+          }
+          if (state.enemies.length < (b.phase2 ? 3 : 2)) {
+            state.enemies.push(createEnemy({ type: 'drone', x: b.x - 30, y: 205 }, Date.now(), 1.3));
+          }
+          window.sfx.shootRocket();
+          b.attackTimer = (b.phase2 ? 1.25 : 1.50) * b.fireScale;
+        }
       }
     }
 
@@ -1856,23 +2130,52 @@
 
     for (let i = state.bullets.length - 1; i >= 0; i--) {
       const bl = state.bullets[i];
+      if (bl.gravity > 0) {
+        bl.vy += GRAVITY * bl.gravity * dt;
+      }
+      if (!bl.fromPlayer && bl.homing > 0 && bl.age < 1.8 && p) {
+        const curAng = Math.atan2(bl.vy, bl.vx);
+        const spd = Math.hypot(bl.vx, bl.vy);
+        const targetAng = Math.atan2((p.y + p.h * 0.5) - bl.y, (p.x + p.w * 0.5) - bl.x);
+        let diff = targetAng - curAng;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        const step = Math.max(-bl.homing * dt, Math.min(bl.homing * dt, diff));
+        const nextAng = curAng + step;
+        bl.vx = Math.cos(nextAng) * spd;
+        bl.vy = Math.sin(nextAng) * spd;
+      }
+
       bl.x += bl.vx * dt;
       bl.y += bl.vy * dt;
+      if (bl.groundWave) {
+        bl.y = window.GROUND_Y - bl.radius - 2;
+        if (Math.random() < 0.7) {
+          spawnParticles(bl.x, window.GROUND_Y - 6, 1, bl.color, 20, 75, 0.22, 3.5, -0.35);
+        }
+      }
       bl.life -= dt;
       bl.age += dt;
 
-      if (bl.weaponId === 'rocket') {
-        spawnParticles(bl.x, bl.y, 1, '#cbd5e1', 8, 35, 0.28, 3.6, -0.05);
-      } else if (bl.weaponId === 'plasma' && Math.random() < 0.55) {
-        spawnParticles(bl.x, bl.y, 1, '#38bdf8', 5, 30, 0.16, 2.8, 0);
+      if (bl.weaponId === 'rocket' || bl.style === 'missile' || bl.style === 'meteor') {
+        spawnParticles(bl.x, bl.y, 1, bl.style === 'meteor' ? '#fb923c' : '#cbd5e1', 8, 35, 0.24, 3.6, -0.05);
+      } else if ((bl.weaponId === 'plasma' || bl.style === 'acid') && Math.random() < 0.55) {
+        spawnParticles(bl.x, bl.y, 1, bl.style === 'acid' ? '#4ade80' : '#38bdf8', 5, 30, 0.16, 2.8, 0);
       }
 
-      let remove = bl.life <= 0 || bl.x < state.cameraX - 120 || bl.x > state.cameraX + W + 160 || bl.y < -120 || bl.y > H + 120;
+      let remove = bl.life <= 0 || bl.x < state.cameraX - 120 || bl.x > state.cameraX + W + 160 || bl.y < -180 || bl.y > H + 120;
 
-      if (!remove) {
+      if (!remove && !bl.groundWave) {
         for (const plat of state.platforms) {
           if (plat.oneWay) continue;
           if (circleHitsRect(bl.x, bl.y, bl.radius, plat)) {
+            if (bl.bounces > 0 && bl.vy > 0 && bl.y <= plat.y + 18) {
+              bl.y = plat.y - bl.radius - 1;
+              bl.vy = -Math.abs(bl.vy) * 0.86;
+              bl.bounces -= 1;
+              spawnParticles(bl.x, plat.y, 6, bl.color, 30, 120, 0.25, 3, 0.2);
+              break;
+            }
             if (bl.explosive > 0) {
               triggerExplosion(bl.x, bl.y, bl.explosive, bl.damage, false);
             } else {
@@ -2756,10 +3059,56 @@
   function drawBoss() {
     const b = state.boss;
     if (!b || b.defeated) return;
-    if (b.x + b.w < state.cameraX - 80 || b.x > state.cameraX + W + 80) return;
+    if (b.x + b.w < state.cameraX - 140 || b.x > state.cameraX + W + 140) return;
 
     ctx.save();
+    const arch = b.archetype || 'guardian';
     const tint = b.hitFlash > 0 ? 'brightness(2.5)' : (b.filter || 'none');
+    const cx = Math.round(b.x + b.w * 0.5);
+    const cy = Math.round(b.y + b.h * 0.5);
+
+    // Auras / Avisos previos debajo del jefe
+    if (arch === 'viper' && b.dashPhase === 'windup') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(74, 222, 128, 0.7)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 8]);
+      ctx.beginPath();
+      ctx.moveTo(b.arenaLeft, cy);
+      ctx.lineTo(b.arenaRight, cy);
+      ctx.stroke();
+      ctx.restore();
+    } else if (arch === 'vulcan' && b.slamPhase === 'rise') {
+      ctx.save();
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+      ctx.fillRect(b.x - 10, window.GROUND_Y - 12, b.w + 20, 12);
+      ctx.restore();
+    } else if (arch === 'titan' && b.phase2) {
+      // Halo rúnico imperial giratorio en Fase 2
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(state.time * 1.6);
+      ctx.strokeStyle = 'rgba(232, 121, 249, 0.55)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 108, 0, Math.PI * 2);
+      ctx.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        ctx.fillStyle = '#f43f5e';
+        ctx.fillRect(Math.cos(a) * 106 - 4, Math.sin(a) * 106 - 4, 8, 8);
+      }
+      ctx.restore();
+    }
+
+    // Estela de dash para Viper-Omega
+    if (arch === 'viper' && b.dashPhase === 'dash') {
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = '#4ade80';
+      ctx.fillRect(b.x - b.dashDir * 44, b.y + 18, b.w, b.h - 36);
+      ctx.restore();
+    }
 
     if (window.ASSETS && window.ASSETS.isReady('bossThrust')) {
       const tImg = getFilteredDrawable('bossThrust', window.ASSETS.images.bossThrust, tint);
@@ -2780,6 +3129,148 @@
     } else {
       ctx.fillStyle = '#b91c1c';
       ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+
+    // Módulos / Silueta mecánica única por jefe
+    if (arch === 'guardian') {
+      // Doble torreta gatling + domo mortero dorsal
+      ctx.fillStyle = '#0f172a';
+      ctx.strokeStyle = '#22d3ee';
+      ctx.lineWidth = 2;
+      ctx.fillRect(cx - 26, b.y - 12, 52, 18);
+      ctx.strokeRect(cx - 26, b.y - 12, 52, 18);
+      ctx.fillRect(b.x - 14, cy + 10, 26, 16);
+      ctx.strokeRect(b.x - 14, cy + 10, 26, 16);
+      ctx.fillRect(b.x + b.w - 12, cy + 10, 26, 16);
+      ctx.strokeRect(b.x + b.w - 12, cy + 10, 26, 16);
+    } else if (arch === 'viper') {
+      // Tanques ácidos laterales + 3 orbes tóxicos orbitales
+      ctx.fillStyle = '#064e3b';
+      ctx.strokeStyle = '#4ade80';
+      ctx.lineWidth = 2;
+      ctx.fillRect(b.x - 12, b.y + 32, 18, 62);
+      ctx.strokeRect(b.x - 12, b.y + 32, 18, 62);
+      ctx.fillRect(b.x + b.w - 6, b.y + 32, 18, 62);
+      ctx.strokeRect(b.x + b.w - 6, b.y + 32, 18, 62);
+      for (let i = 0; i < 3; i++) {
+        const a = b.satAngle * 1.2 + (i * Math.PI * 2) / 3;
+        const ox = cx + Math.cos(a) * 98;
+        const oy = cy + Math.sin(a) * 52;
+        ctx.fillStyle = '#a3e635';
+        ctx.beginPath();
+        ctx.arc(ox, oy, 7, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (arch === 'valkyrie') {
+      // Alas delta doradas + escudo frontal de energía
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b.x + 12, b.y + 42);
+      ctx.lineTo(b.x - 42, b.y + 8);
+      ctx.lineTo(b.x - 16, b.y + 82);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(b.x + b.w - 12, b.y + 42);
+      ctx.lineTo(b.x + b.w + 42, b.y + 8);
+      ctx.lineTo(b.x + b.w + 16, b.y + 82);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.7)';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 88, Math.PI * 0.72, Math.PI * 1.28);
+      ctx.stroke();
+    } else if (arch === 'vulcan') {
+      // Hombreras volcánicas gigantes + núcleo de magma incandescente
+      ctx.fillStyle = '#450a0a';
+      ctx.strokeStyle = '#fb923c';
+      ctx.lineWidth = 2.5;
+      ctx.fillRect(b.x - 20, b.y + 12, 30, 56);
+      ctx.strokeRect(b.x - 20, b.y + 12, 30, 56);
+      ctx.fillRect(b.x + b.w - 10, b.y + 12, 30, 56);
+      ctx.strokeRect(b.x + b.w - 10, b.y + 12, 30, 56);
+      ctx.fillStyle = '#ef4444';
+      ctx.beginPath();
+      ctx.arc(cx, b.y + b.h * 0.72, 16 + Math.sin(state.time * 12) * 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (arch === 'titan') {
+      // Corona imperial mecha + ojo visor + 2 satélites vinculados por rayos
+      ctx.fillStyle = '#581c87';
+      ctx.strokeStyle = '#e879f9';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx - 46, b.y + 12);
+      ctx.lineTo(cx - 64, b.y - 26);
+      ctx.lineTo(cx - 18, b.y + 2);
+      ctx.lineTo(cx, b.y - 32);
+      ctx.lineTo(cx + 18, b.y + 2);
+      ctx.lineTo(cx + 64, b.y - 26);
+      ctx.lineTo(cx + 46, b.y + 12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      for (let s = 0; s < 2; s++) {
+        const ang = b.satAngle + s * Math.PI;
+        const sx = cx + Math.cos(ang) * 112;
+        const sy = cy + Math.sin(ang) * 58;
+        ctx.strokeStyle = 'rgba(232, 121, 249, 0.5)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        ctx.fillStyle = '#1e1b4b';
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+
+    // Láser telegrafiado / disparo continuo (Valkyrie-7 y Titan-X)
+    if (b.laserPhase !== 'none') {
+      const ox = cx;
+      const oy = b.y + b.h * 0.72;
+      const rays = b.laserSpread > 0 ? [b.laserAngle - b.laserSpread, b.laserAngle + b.laserSpread] : [b.laserAngle];
+      for (const rayAng of rays) {
+        const tx = ox + Math.cos(rayAng) * 1100;
+        const ty = oy + Math.sin(rayAng) * 1100;
+        if (b.laserPhase === 'aim') {
+          ctx.strokeStyle = arch === 'titan' ? 'rgba(244, 63, 94, 0.85)' : 'rgba(251, 191, 36, 0.85)';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else if (b.laserPhase === 'fire') {
+          ctx.strokeStyle = arch === 'titan' ? '#e879f9' : '#38bdf8';
+          ctx.lineWidth = 24;
+          ctx.globalAlpha = 0.45;
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 8;
+          ctx.beginPath();
+          ctx.moveTo(ox, oy);
+          ctx.lineTo(tx, ty);
+          ctx.stroke();
+        }
+      }
     }
 
     ctx.restore();
@@ -2848,6 +3339,37 @@
         const img = getFilteredDrawable('shotBlaster', rawImg, shotTint);
         const f = Math.floor(bl.age * 24) % 3;
         ctx.drawImage(img, f * 15, 0, 15, 11, -11, -7, 22, 14);
+      } else if (bl.groundWave) {
+        ctx.fillStyle = bl.color;
+        ctx.beginPath();
+        ctx.moveTo(-14, 14);
+        ctx.lineTo(0, -24 - Math.sin(bl.age * 24) * 5);
+        ctx.lineTo(14, 14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(0, 2, 6, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (bl.style === 'missile') {
+        ctx.fillStyle = bl.color;
+        ctx.fillRect(-10, -4, 14, 8);
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.moveTo(4, -5);
+        ctx.lineTo(13, 0);
+        ctx.lineTo(4, 5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (bl.style === 'acid' || bl.style === 'meteor' || bl.style === 'mortar' || bl.style === 'imperial' || bl.parried) {
+        ctx.fillStyle = bl.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, bl.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, bl.radius * 0.45, 0, Math.PI * 2);
+        ctx.fill();
       } else if (!bl.fromPlayer && hasEnemyShot) {
         const img = window.ASSETS.images.enemyShot;
         ctx.drawImage(img, -9, -9, 18, 18);

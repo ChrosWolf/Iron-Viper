@@ -196,7 +196,8 @@
       'game.projBoost': 'IMPULSO PROYECTIL!',
       'game.hcLocked': '¡SOLO ESCOPETA! RESCATA ALIADO',
       'game.hcArsenal10s': '¡ARSENAL COMPLETO 10s!',
-      'game.hcArsenalEnd': '¡TIEMPO AGOTADO: SOLO ESCOPETA!'
+      'game.hcArsenalEnd': '¡TIEMPO AGOTADO: SOLO ESCOPETA!',
+      'game.titanPhase2': '¡FASE II: EMPERADOR DESATADO!'
     },
 
     en: {
@@ -392,7 +393,8 @@
       'game.projBoost': 'PROJECTILE BOOST!',
       'game.hcLocked': 'SHOTGUN ONLY! FREE AN ALLY',
       'game.hcArsenal10s': 'FULL ARSENAL 10s!',
-      'game.hcArsenalEnd': 'TIME UP: SHOTGUN ONLY!'
+      'game.hcArsenalEnd': 'TIME UP: SHOTGUN ONLY!',
+      'game.titanPhase2': 'PHASE II: EMPEROR UNLEASHED!'
     }
   };
 
