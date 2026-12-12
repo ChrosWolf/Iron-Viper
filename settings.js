@@ -20,6 +20,7 @@
     particles: true,
     scanlines: false,
     showSplits: true,
+    showStory: true,
     fpsOverlay: false,
     autoFire: false,
     touchControls: 'auto', // 'auto' | 'on' | 'off'
@@ -51,6 +52,7 @@
           particles: typeof parsed.particles === 'boolean' ? parsed.particles : DEFAULTS.particles,
           scanlines: typeof parsed.scanlines === 'boolean' ? parsed.scanlines : DEFAULTS.scanlines,
           showSplits: typeof parsed.showSplits === 'boolean' ? parsed.showSplits : DEFAULTS.showSplits,
+          showStory: typeof parsed.showStory === 'boolean' ? parsed.showStory : DEFAULTS.showStory,
           fpsOverlay: typeof parsed.fpsOverlay === 'boolean' ? parsed.fpsOverlay : DEFAULTS.fpsOverlay,
           autoFire: typeof parsed.autoFire === 'boolean' ? parsed.autoFire : DEFAULTS.autoFire,
           touchControls: ['auto', 'on', 'off'].includes(parsed.touchControls) ? parsed.touchControls : DEFAULTS.touchControls,
@@ -144,6 +146,7 @@
     const particlesChk = document.getElementById('cfgParticles');
     const scanlinesChk = document.getElementById('cfgScanlines');
     const splitsChk = document.getElementById('cfgSplits');
+    const storyChk = document.getElementById('cfgStory');
     const fpsChk = document.getElementById('cfgFps');
     const autoFireChk = document.getElementById('cfgAutoFire');
     const touchSel = document.getElementById('cfgTouchSelect');
@@ -157,6 +160,7 @@
     if (particlesChk) particlesChk.checked = state.particles;
     if (scanlinesChk) scanlinesChk.checked = state.scanlines;
     if (splitsChk) splitsChk.checked = state.showSplits;
+    if (storyChk) storyChk.checked = state.showStory;
     if (fpsChk) fpsChk.checked = state.fpsOverlay;
     if (autoFireChk) autoFireChk.checked = state.autoFire;
     if (touchSel) touchSel.value = state.touchControls;
@@ -250,6 +254,7 @@
     const particlesChk = document.getElementById('cfgParticles');
     const scanlinesChk = document.getElementById('cfgScanlines');
     const splitsChk = document.getElementById('cfgSplits');
+    const storyChk = document.getElementById('cfgStory');
     const fpsChk = document.getElementById('cfgFps');
     const autoFireChk = document.getElementById('cfgAutoFire');
     const touchSel = document.getElementById('cfgTouchSelect');
@@ -301,6 +306,9 @@
     }
     if (splitsChk) {
       splitsChk.addEventListener('change', () => { set({ showSplits: splitsChk.checked }); splitsChk.blur(); });
+    }
+    if (storyChk) {
+      storyChk.addEventListener('change', () => { set({ showStory: storyChk.checked }); storyChk.blur(); });
     }
     if (fpsChk) {
       fpsChk.addEventListener('change', () => { set({ fpsOverlay: fpsChk.checked }); fpsChk.blur(); });

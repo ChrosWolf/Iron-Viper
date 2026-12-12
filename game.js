@@ -307,6 +307,8 @@
     stageBannerTimer: 0,
     bgmNotice: '',
     bgmNoticeTimer: 0,
+    commsKey: '',
+    commsTimer: 0,
     splitText: '',
     splitDelta: null,
     splitTimer: 0,
@@ -358,6 +360,11 @@
   function showBgmToast(label) {
     state.bgmNotice = label;
     state.bgmNoticeTimer = 3.2;
+  }
+
+  function showStoryComms(key, duration = 5.0) {
+    state.commsKey = key;
+    state.commsTimer = duration;
   }
 
   function addScore(pts) {
@@ -528,6 +535,7 @@
 
     window.sfx.playBGM('boss', true);
     showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle('boss')}`);
+    showStoryComms(`stage.${meta.id}.boss`, 4.2);
     if (window.Leaderboard && typeof window.Leaderboard.setActiveMode === 'function') {
       window.Leaderboard.setActiveMode('bossrush');
     }
@@ -658,6 +666,7 @@
 
     window.sfx.playBGM(state.meta.bgmKey, true);
     showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle(state.meta.bgmKey)}`);
+    showStoryComms(`stage.${lvl.meta.id}.brief`, 5.4);
     if (window.Leaderboard) {
       if (typeof window.Leaderboard.setActiveMode === 'function') {
         window.Leaderboard.setActiveMode(state.gameMode);
@@ -1768,6 +1777,7 @@
       mb.active = true;
       state.midArenaLocked = true;
       addFloatingText(mb.x, mb.y - 20, tr('game.midAlert', { name: mb.name }), '#fbbf24');
+      showStoryComms(`stage.${state.meta.id}.mid`, 4.2);
     }
     if (!mb.active) return;
 
@@ -1864,6 +1874,7 @@
       addFloatingText(b.x, b.y - 20, tr('game.bossAlert', { name: b.name }), '#f43f5e');
       window.sfx.playBGM('boss', true);
       showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle('boss')}`);
+      showStoryComms(`stage.${state.meta.id}.boss`, 4.5);
     }
     if (!b.active) return;
 
@@ -2357,6 +2368,7 @@
     state.shake = Math.max(0, state.shake - dt * 28);
     state.stageBannerTimer = Math.max(0, state.stageBannerTimer - dt);
     state.bgmNoticeTimer = Math.max(0, state.bgmNoticeTimer - dt);
+    state.commsTimer = Math.max(0, state.commsTimer - dt);
     state.splitTimer = Math.max(0, state.splitTimer - dt);
   }
 
@@ -3603,6 +3615,28 @@
       ctx.restore();
     }
 
+    // Radio táctica narrativa (sin detener el juego ni el cronómetro)
+    if (state.commsTimer > 0 && state.commsKey && getSetting('showStory', true)) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, state.commsTimer * 1.4);
+      const boxW = Math.min(620, W - 32);
+      const boxX = 16;
+      const boxY = H - 78;
+      ctx.fillStyle = 'rgba(9, 13, 22, 0.90)';
+      ctx.fillRect(boxX, boxY, boxW, 34);
+      ctx.strokeStyle = meta.trimColor;
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(boxX, boxY, boxW, 34);
+      ctx.fillStyle = meta.trimColor;
+      ctx.font = 'bold 10px Segoe UI';
+      ctx.textAlign = 'left';
+      ctx.fillText(tr('hud.commsPrefix'), boxX + 10, boxY + 13);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = '12px Segoe UI';
+      ctx.fillText(tr(state.commsKey), boxX + 10, boxY + 27);
+      ctx.restore();
+    }
+
     // Notificación flotante de pista BGM / Volumen
     if (state.bgmNoticeTimer > 0 && state.bgmNotice) {
       ctx.save();
@@ -3772,8 +3806,10 @@
     ctx.fillStyle = 'rgba(9, 13, 22, 0.72)';
     ctx.fillRect(0, 0, W, H);
 
-    const cw = 580;
-    const ch = 268;
+    const lines = subtitle.split('\n');
+    const extraH = Math.max(0, lines.length - 3) * 26;
+    const cw = Math.max(580, Math.min(720, lines.length > 3 ? 650 : 580));
+    const ch = 268 + extraH;
     const cx = (W - cw) * 0.5;
     const cy = (H - ch) * 0.5;
 
@@ -3786,18 +3822,17 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = accentColor;
     ctx.font = '900 32px Segoe UI';
-    ctx.fillText(title, W * 0.5, cy + 64);
+    ctx.fillText(title, W * 0.5, cy + 58);
 
     ctx.fillStyle = '#e2e8f0';
-    ctx.font = '16px Segoe UI';
-    const lines = subtitle.split('\n');
+    ctx.font = '15px Segoe UI';
     lines.forEach((line, idx) => {
-      ctx.fillText(line, W * 0.5, cy + 114 + idx * 27);
+      ctx.fillText(line, W * 0.5, cy + 106 + idx * 26);
     });
 
     ctx.fillStyle = '#fbbf24';
     ctx.font = 'bold 15px Segoe UI';
-    ctx.fillText(hint, W * 0.5, cy + 224);
+    ctx.fillText(hint, W * 0.5, cy + ch - 36);
   }
 
   function render() {
@@ -3853,12 +3888,13 @@
       const runLine = state.isFullCampaignRun
         ? tr('clear.campTotal', { time: formatSpeedrunTime(state.campaignTime) })
         : tr('clear.supplies', { score: state.score });
+      const storyOutcome = state.gameMode === 'bossrush' ? '' : `${tr(`stage.${state.meta.id}.clear`)}\n`;
       const nextLine = state.gameMode === 'bossrush'
         ? tr('clear.brNext', { cur: state.stageIndex + 2, name: nextMeta.bossName })
         : tr('clear.next', { code: nextCode, name: nextName });
       drawOverlayCard(
         tr('clear.title', { code: curCode }),
-        `${tr('clear.lvlTime', { time: formatSpeedrunTime(state.gameMode === 'bossrush' ? state.campaignTime : state.stageTime), delta: deltaStr, pb: pbBadge })}\n${runLine}\n${nextLine}`,
+        `${storyOutcome}${tr('clear.lvlTime', { time: formatSpeedrunTime(state.gameMode === 'bossrush' ? state.campaignTime : state.stageTime), delta: deltaStr, pb: pbBadge })}\n${runLine}\n${nextLine}`,
         tr('clear.hint'),
         '#34d399'
       );
@@ -3882,7 +3918,7 @@
       const noHitSuffix = !state.tookDamage ? `  •  ★ ${tr('hud.noHit')}` : '';
       drawOverlayCard(
         isBr ? tr('vic.brTitle') : tr('vic.title'),
-        `${tr('vic.body', { line: campLine, score: state.score })}${noHitSuffix}`,
+        `${tr('vic.body', { epilogue: tr('vic.epilogue'), line: campLine, score: state.score })}${noHitSuffix}`,
         tr('vic.hint'),
         '#fbbf24'
       );
