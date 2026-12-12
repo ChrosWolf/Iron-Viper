@@ -13,8 +13,11 @@
   function syncViewportAndCanvas() {
     if (stageWrapper && appShell) {
       const isFullscreen = document.fullscreenElement === stageWrapper;
-      const isDesktopRow = window.innerWidth > 1080;
-      if (isFullscreen || !isDesktopRow) {
+      const isPortraitMobileDock =
+        window.innerWidth <= 760 &&
+        window.innerHeight > window.innerWidth &&
+        stageWrapper.classList.contains('touch-visible');
+      if (isFullscreen || isPortraitMobileDock) {
         stageWrapper.style.removeProperty('--stage-w');
       } else {
         const bodyStyle = window.getComputedStyle(document.body);
@@ -22,10 +25,10 @@
         const shellStyle = window.getComputedStyle(appShell);
         const shellGap = parseFloat(shellStyle.rowGap || shellStyle.gap) || 10;
         const topBarH = topBar ? topBar.getBoundingClientRect().height : 0;
-        const availW = Math.max(320, appShell.clientWidth);
-        const availH = Math.max(240, window.innerHeight - padV - topBarH - shellGap - 6);
+        const availW = Math.max(300, appShell.clientWidth);
+        const availH = Math.max(200, window.innerHeight - padV - topBarH - shellGap - 6);
         const targetW = Math.floor(Math.min(availW, availH * (W / H)));
-        stageWrapper.style.setProperty('--stage-w', `${Math.max(480, targetW)}px`);
+        stageWrapper.style.setProperty('--stage-w', `${Math.max(300, targetW)}px`);
       }
     }
 
@@ -209,29 +212,174 @@
   });
 
   // Controles táctiles virtuales + Gamepad API
-  const touchInput = { left: false, right: false, down: false, jump: false, shoot: false };
-  const touchJust = { jump: false, weapon: false, pause: false, parry: false };
+  const touchInput = { left: false, right: false, up: false, down: false, jump: false, shoot: false };
+  const touchJust = {
+    left: false, right: false, up: false, down: false,
+    jump: false, shoot: false, weapon: false, pause: false, parry: false, restart: false, canvasAction: false
+  };
+  let touchAimAngle = null;
+  let lastTouchTs = 0;
 
+  function syncTouchWeaponLabel() {
+    const lbl = document.getElementById('touchWpnLabel');
+    if (!lbl || typeof state === 'undefined' || !state.arsenal || !state.arsenal.length) return;
+    const w = state.arsenal[state.weaponIndex];
+    if (!w) return;
+    const shortName = tr(`weapon.${w.id}`).slice(0, 4).toUpperCase();
+    lbl.textContent = `${w.key}·${shortName}`;
+  }
+
+  // Cruceta táctil deslizante (soporta deslizar entre direcciones y diagonales sin perder toque)
+  const touchDpad = document.getElementById('touchDpad');
+  if (touchDpad) {
+    let dpadPointerId = null;
+    const clearDpad = () => {
+      dpadPointerId = null;
+      touchInput.left = false;
+      touchInput.right = false;
+      touchInput.up = false;
+      touchInput.down = false;
+      touchDpad.classList.remove('dir-left', 'dir-right', 'dir-up', 'dir-down');
+    };
+    const updateDpadFromPoint = (clientX, clientY) => {
+      const rect = touchDpad.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const dx = (clientX - (rect.left + rect.width * 0.5)) / (rect.width * 0.5);
+      const dy = (clientY - (rect.top + rect.height * 0.5)) / (rect.height * 0.5);
+      const mag = Math.hypot(dx, dy);
+      const nextLeft = mag >= 0.18 && dx < -0.24;
+      const nextRight = mag >= 0.18 && dx > 0.24;
+      const nextUp = mag >= 0.18 && dy < -0.36;
+      const nextDown = mag >= 0.18 && dy > 0.36;
+
+      if (nextLeft && !touchInput.left) touchJust.left = true;
+      if (nextRight && !touchInput.right) touchJust.right = true;
+      if (nextUp && !touchInput.up) touchJust.up = true;
+      if (nextDown && !touchInput.down) touchJust.down = true;
+
+      touchInput.left = nextLeft;
+      touchInput.right = nextRight;
+      touchInput.up = nextUp;
+      touchInput.down = nextDown;
+
+      touchDpad.classList.toggle('dir-left', nextLeft);
+      touchDpad.classList.toggle('dir-right', nextRight);
+      touchDpad.classList.toggle('dir-up', nextUp);
+      touchDpad.classList.toggle('dir-down', nextDown);
+    };
+
+    touchDpad.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      lastTouchTs = performance.now();
+      mouse.active = false;
+      window.sfx.init();
+      dpadPointerId = e.pointerId;
+      if (touchDpad.setPointerCapture) {
+        try { touchDpad.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      updateDpadFromPoint(e.clientX, e.clientY);
+    });
+    touchDpad.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== dpadPointerId) return;
+      e.preventDefault();
+      updateDpadFromPoint(e.clientX, e.clientY);
+    });
+    touchDpad.addEventListener('pointerup', (e) => {
+      if (e.pointerId === dpadPointerId) clearDpad();
+    });
+    touchDpad.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === dpadPointerId) clearDpad();
+    });
+  }
+
+  // Botón de disparo dual: tocar dispara en tu dirección, deslizar apunta 360° como stick
+  const touchFireBtn = document.getElementById('touchFireBtn');
+  if (touchFireBtn) {
+    let firePointerId = null;
+    const resetFireStick = () => {
+      firePointerId = null;
+      touchInput.shoot = false;
+      touchAimAngle = null;
+      touchFireBtn.classList.remove('active');
+      touchFireBtn.style.setProperty('--aim-x', '0px');
+      touchFireBtn.style.setProperty('--aim-y', '0px');
+    };
+    const updateFireStick = (clientX, clientY) => {
+      const rect = touchFireBtn.getBoundingClientRect();
+      const dx = clientX - (rect.left + rect.width * 0.5);
+      const dy = clientY - (rect.top + rect.height * 0.5);
+      const dist = Math.hypot(dx, dy);
+      if (dist > 10) {
+        touchAimAngle = Math.atan2(dy, dx);
+        const maxOffset = 18;
+        const clamped = Math.min(maxOffset, dist);
+        const ox = Math.cos(touchAimAngle) * clamped;
+        const oy = Math.sin(touchAimAngle) * clamped;
+        touchFireBtn.style.setProperty('--aim-x', `${ox.toFixed(1)}px`);
+        touchFireBtn.style.setProperty('--aim-y', `${oy.toFixed(1)}px`);
+      } else {
+        touchAimAngle = null;
+        touchFireBtn.style.setProperty('--aim-x', '0px');
+        touchFireBtn.style.setProperty('--aim-y', '0px');
+      }
+    };
+
+    touchFireBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      lastTouchTs = performance.now();
+      mouse.active = false;
+      window.sfx.init();
+      firePointerId = e.pointerId;
+      if (touchFireBtn.setPointerCapture) {
+        try { touchFireBtn.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      touchFireBtn.classList.add('active');
+      touchInput.shoot = true;
+      touchJust.shoot = true;
+      updateFireStick(e.clientX, e.clientY);
+    });
+    touchFireBtn.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== firePointerId) return;
+      e.preventDefault();
+      updateFireStick(e.clientX, e.clientY);
+    });
+    touchFireBtn.addEventListener('pointerup', (e) => {
+      if (e.pointerId === firePointerId) resetFireStick();
+    });
+    touchFireBtn.addEventListener('pointercancel', (e) => {
+      if (e.pointerId === firePointerId) resetFireStick();
+    });
+  }
+
+  // Botones táctiles discretos (salto, parry, arma, pausa, reiniciar) con captura multi-touch
   document.querySelectorAll('#touchControls .touch-btn[data-touch]').forEach((btn) => {
     const act = btn.dataset.touch;
-    const release = () => {
+    if (act === 'shoot') return;
+    const heldPointers = new Set();
+    const release = (e) => {
+      if (e && e.pointerId !== undefined) heldPointers.delete(e.pointerId);
+      if (heldPointers.size > 0) return;
       btn.classList.remove('active');
       if (act in touchInput) touchInput[act] = false;
     };
     btn.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      lastTouchTs = performance.now();
+      mouse.active = false;
       window.sfx.init();
+      heldPointers.add(e.pointerId);
+      if (btn.setPointerCapture) {
+        try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      }
       btn.classList.add('active');
       if (act in touchInput) touchInput[act] = true;
-      if (act === 'jump') touchJust.jump = true;
-      if (act === 'weapon') touchJust.weapon = true;
-      if (act === 'pause') touchJust.pause = true;
-      if (act === 'parry') touchJust.parry = true;
+      if (act in touchJust) touchJust[act] = true;
     });
     btn.addEventListener('pointerup', release);
     btn.addEventListener('pointercancel', release);
-    btn.addEventListener('pointerleave', release);
   });
 
   const gpState = {
@@ -302,23 +450,110 @@
     }
   }
 
+  function getCanvasLogicalCoords(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return { x: W * 0.5, y: H * 0.5 };
+    return {
+      x: ((clientX - rect.left) / rect.width) * W,
+      y: ((clientY - rect.top) / rect.height) * H
+    };
+  }
+
+  function cycleTitleGameMode(dir) {
+    const idx = (GAME_MODES.indexOf(state.gameMode) + dir + GAME_MODES.length) % GAME_MODES.length;
+    state.gameMode = GAME_MODES[idx];
+    window.sfx.jump();
+    if (window.Leaderboard && typeof window.Leaderboard.setActiveMode === 'function') {
+      window.Leaderboard.setActiveMode(state.gameMode);
+    }
+  }
+
+  function stepTitleStartStage(dir) {
+    if (state.gameMode === 'bossrush') return;
+    state.selectedStartStage = (state.selectedStartStage + dir + window.STAGE_META.length) % window.STAGE_META.length;
+    state.meta = window.STAGE_META[state.selectedStartStage];
+    window.sfx.jump();
+  }
+
+  function handleCanvasInteractiveZone(lx, ly, isTouchTap) {
+    if (state.mode === 'title') {
+      const cw = 660;
+      const ch = 368;
+      const cx = (W - cw) * 0.5;
+      const cy = (H - ch) * 0.5;
+      if (lx >= cx + 50 && lx <= cx + cw - 50 && ly >= cy + 124 && ly <= cy + 150) {
+        cycleTitleGameMode(1);
+        return true;
+      }
+      if (state.gameMode !== 'bossrush' && lx >= cx + 50 && lx <= cx + cw - 50 && ly >= cy + 160 && ly <= cy + 268) {
+        if (lx < cx + cw * 0.36) {
+          stepTitleStartStage(-1);
+          return true;
+        }
+        if (lx > cx + cw * 0.64) {
+          stepTitleStartStage(1);
+          return true;
+        }
+      }
+      return false;
+    }
+
+    if (state.mode === 'playing' && isTouchTap && state.arsenal && state.arsenal.length) {
+      const cardW = 106;
+      const gap = 6;
+      const startX = W - 16 - (state.arsenal.length * cardW + (state.arsenal.length - 1) * gap);
+      if (ly >= 10 && ly <= 74 && lx >= startX - 4 && lx <= W - 12) {
+        for (let i = 0; i < state.arsenal.length; i++) {
+          const cx = startX + i * (cardW + gap);
+          if (lx >= cx - 3 && lx <= cx + cardW + 3) {
+            selectWeapon(i);
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();
   });
 
-  canvas.addEventListener('mousemove', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    mouse.x = ((e.clientX - rect.left) / rect.width) * W;
-    mouse.y = ((e.clientY - rect.top) / rect.height) * H;
-    mouse.active = true;
-  });
-
-  canvas.addEventListener('mousedown', (e) => {
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    lastTouchTs = performance.now();
+    mouse.active = false;
     if (isNickGateBlocking()) {
       window.Leaderboard.openNickModal();
       return;
     }
+    window.sfx.init();
+    const pt = getCanvasLogicalCoords(e.clientX, e.clientY);
+    if (handleCanvasInteractiveZone(pt.x, pt.y, true)) return;
+    if (state.mode !== 'playing') {
+      touchJust.canvasAction = true;
+    }
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    if (performance.now() - lastTouchTs < 700 || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return;
+    const pt = getCanvasLogicalCoords(e.clientX, e.clientY);
+    mouse.x = pt.x;
+    mouse.y = pt.y;
+    mouse.active = true;
+  });
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (performance.now() - lastTouchTs < 700 || (e.sourceCapabilities && e.sourceCapabilities.firesTouchEvents)) return;
+    if (isNickGateBlocking()) {
+      window.Leaderboard.openNickModal();
+      return;
+    }
+    const pt = getCanvasLogicalCoords(e.clientX, e.clientY);
     if (e.button === 0) {
+      if (handleCanvasInteractiveZone(pt.x, pt.y, false)) return;
+      mouse.x = pt.x;
+      mouse.y = pt.y;
       mouse.down = true;
       mouse.justClicked = true;
       mouse.active = true;
@@ -531,6 +766,7 @@
       const shotgun = state.arsenal[1];
       if (shotgun) shotgun.ammo = Math.min(shotgun.maxAmmo, shotgun.ammo + 15);
     }
+    syncTouchWeaponLabel();
 
     const nextHp = (carryOver && state.player && state.player.hp > 0)
       ? Math.min(100, state.player.hp + 45)
@@ -667,6 +903,7 @@
         rockets.ammo = Math.min(rockets.maxAmmo, rockets.ammo + (isHardcore ? 3 : 8));
       }
     }
+    syncTouchWeaponLabel();
 
     const maxHp = isHardcore ? 60 : 100;
     const nextHp = (carryOver && state.player && state.player.hp > 0)
@@ -818,6 +1055,7 @@
     if (state.weaponIndex !== index) {
       state.weaponIndex = index;
       addFloatingText(state.player.x + state.player.w / 2, state.player.y - 16, tr(`weapon.${w.id}`), w.color);
+      syncTouchWeaponLabel();
     }
   }
 
@@ -1431,7 +1669,7 @@
     const moveLeft = keys[binds.left] || keys['ArrowLeft'] || gpState.left || touchInput.left;
     const moveRight = keys[binds.right] || keys['ArrowRight'] || gpState.right || touchInput.right;
     const holdDown = keys[binds.down] || keys['ArrowDown'] || gpState.down || touchInput.down;
-    const holdUp = keys[binds.jump] || keys['ArrowUp'] || gpState.up;
+    const holdUp = keys[binds.jump] || keys['ArrowUp'] || gpState.up || touchInput.up;
     const dropKeyJust = justPressed['Space'] || gpState.jumpPressed || touchJust.jump;
     const jumpPressed = dropKeyJust || justPressed[binds.jump] || justPressed['ArrowUp'];
 
@@ -1532,7 +1770,10 @@
     const shoulderX = p.x + p.w * 0.5;
     const shoulderY = p.y + (p.crouching ? 16 : 21);
 
-    if (mouse.active) {
+    if (touchAimAngle !== null) {
+      p.aimAngle = touchAimAngle;
+      p.facing = Math.cos(touchAimAngle) >= 0 ? 1 : -1;
+    } else if (mouse.active) {
       const worldMouseX = mouse.x + state.cameraX;
       const worldMouseY = mouse.y;
       p.aimAngle = Math.atan2(worldMouseY - shoulderY, worldMouseX - shoulderX);
@@ -2489,33 +2730,19 @@
         mouse.justClicked = false;
         return;
       }
-      if (justPressed['ArrowUp'] || justPressed['KeyW'] || gpState.upPressed) {
-        const idx = (GAME_MODES.indexOf(state.gameMode) + GAME_MODES.length - 1) % GAME_MODES.length;
-        state.gameMode = GAME_MODES[idx];
-        window.sfx.jump();
-        if (window.Leaderboard && typeof window.Leaderboard.setActiveMode === 'function') {
-          window.Leaderboard.setActiveMode(state.gameMode);
-        }
+      if (justPressed['ArrowUp'] || justPressed['KeyW'] || gpState.upPressed || touchJust.up) {
+        cycleTitleGameMode(-1);
       }
-      if (justPressed['ArrowDown'] || justPressed['KeyS'] || gpState.downPressed) {
-        const idx = (GAME_MODES.indexOf(state.gameMode) + 1) % GAME_MODES.length;
-        state.gameMode = GAME_MODES[idx];
-        window.sfx.jump();
-        if (window.Leaderboard && typeof window.Leaderboard.setActiveMode === 'function') {
-          window.Leaderboard.setActiveMode(state.gameMode);
-        }
+      if (justPressed['ArrowDown'] || justPressed['KeyS'] || gpState.downPressed || touchJust.down || touchJust.weapon) {
+        cycleTitleGameMode(1);
       }
-      if (state.gameMode !== 'bossrush' && (justPressed['ArrowLeft'] || justPressed['KeyA'] || gpState.leftPressed)) {
-        state.selectedStartStage = (state.selectedStartStage + window.STAGE_META.length - 1) % window.STAGE_META.length;
-        state.meta = window.STAGE_META[state.selectedStartStage];
-        window.sfx.jump();
+      if (state.gameMode !== 'bossrush' && (justPressed['ArrowLeft'] || justPressed['KeyA'] || gpState.leftPressed || touchJust.left)) {
+        stepTitleStartStage(-1);
       }
-      if (state.gameMode !== 'bossrush' && (justPressed['ArrowRight'] || justPressed['KeyD'] || gpState.rightPressed)) {
-        state.selectedStartStage = (state.selectedStartStage + 1) % window.STAGE_META.length;
-        state.meta = window.STAGE_META[state.selectedStartStage];
-        window.sfx.jump();
+      if (state.gameMode !== 'bossrush' && (justPressed['ArrowRight'] || justPressed['KeyD'] || gpState.rightPressed || touchJust.right)) {
+        stepTitleStartStage(1);
       }
-      if (justPressed['Space'] || justPressed['Enter'] || mouse.justClicked || gpState.jumpPressed || gpState.startPressed || touchJust.jump) {
+      if (justPressed['Space'] || justPressed['Enter'] || mouse.justClicked || gpState.jumpPressed || gpState.startPressed || touchJust.jump || touchJust.shoot || touchJust.canvasAction) {
         mouse.down = false;
         startCampaign(state.gameMode === 'bossrush' ? 0 : state.selectedStartStage);
       }
@@ -2524,7 +2751,7 @@
 
     if (state.mode === 'stageclear') {
       updateEffects(dt);
-      if (justPressed['Space'] || justPressed['Enter'] || mouse.justClicked || gpState.jumpPressed || gpState.startPressed || touchJust.jump) {
+      if (justPressed['Space'] || justPressed['Enter'] || mouse.justClicked || gpState.jumpPressed || gpState.startPressed || touchJust.jump || touchJust.shoot || touchJust.canvasAction) {
         mouse.down = false;
         loadStage(state.stageIndex + 1, true);
         state.mode = 'playing';
@@ -2534,17 +2761,17 @@
 
     if (state.mode === 'gameover') {
       updateEffects(dt);
-      if (justPressed['Escape']) {
+      if (justPressed['Escape'] || touchJust.pause) {
         state.mode = 'title';
         window.sfx.playBGM('title');
         return;
       }
-      if (justPressed['KeyR']) {
+      if (justPressed['KeyR'] || touchJust.restart) {
         loadStage(state.stageIndex, false);
         state.mode = 'playing';
         return;
       }
-      if (justPressed['Space'] || justPressed['Enter'] || mouse.justClicked || gpState.jumpPressed || gpState.startPressed || touchJust.jump) {
+      if (justPressed['Space'] || justPressed['Enter'] || mouse.justClicked || gpState.jumpPressed || gpState.startPressed || touchJust.jump || touchJust.shoot || touchJust.canvasAction) {
         mouse.down = false;
         if (state.checkpointX > 200 && state.gameMode === 'normal') {
           respawnFromCheckpoint();
@@ -2558,7 +2785,7 @@
 
     if (state.mode === 'victory') {
       updateEffects(dt);
-      if (justPressed['Space'] || justPressed['Enter'] || justPressed['KeyR'] || justPressed['Escape'] || gpState.jumpPressed || gpState.startPressed || touchJust.jump) {
+      if (justPressed['Space'] || justPressed['Enter'] || justPressed['KeyR'] || justPressed['Escape'] || gpState.jumpPressed || gpState.startPressed || touchJust.jump || touchJust.shoot || touchJust.canvasAction || touchJust.restart || touchJust.pause) {
         state.selectedStartStage = 0;
         state.meta = window.STAGE_META[0];
         state.mode = 'title';
@@ -2567,10 +2794,10 @@
       return;
     }
 
-    if (justPressed['KeyP'] || justPressed['Escape'] || gpState.startPressed || touchJust.pause) {
+    if (justPressed['KeyP'] || justPressed['Escape'] || gpState.startPressed || touchJust.pause || (state.mode === 'paused' && touchJust.canvasAction)) {
       state.mode = state.mode === 'playing' ? 'paused' : 'playing';
     }
-    if (justPressed['KeyR']) {
+    if (justPressed['KeyR'] || touchJust.restart) {
       if (state.stageIndex === 0 && state.isFullCampaignRun) {
         startCampaign(0);
       } else {
@@ -4002,10 +4229,9 @@
     for (const k in justPressed) {
       delete justPressed[k];
     }
-    touchJust.jump = false;
-    touchJust.weapon = false;
-    touchJust.pause = false;
-    touchJust.parry = false;
+    for (const k in touchJust) {
+      touchJust[k] = false;
+    }
     mouse.justClicked = false;
     mouse.rightJustClicked = false;
 

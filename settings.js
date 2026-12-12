@@ -101,12 +101,22 @@
     window.sfx.setMuted(state.muted);
   }
 
+  let detectedTouchPointer = false;
+
   function hasTouchHardware() {
     return Boolean(
+      detectedTouchPointer ||
       (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) ||
       ('ontouchstart' in window && navigator.maxTouchPoints > 0)
     );
   }
+
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch' && !detectedTouchPointer) {
+      detectedTouchPointer = true;
+      if (state.touchControls === 'auto') applyVisualFlags();
+    }
+  }, { passive: true });
 
   function applyVisualFlags() {
     const stageWrap = document.getElementById('stageWrapper');

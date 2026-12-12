@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>IRON VIPER — Run &amp; Gun 2D</title>
   <meta name="description" content="IRON VIPER: Campaña Arcade Run &amp; Gun 2D de 5 misiones, modos Hardcore y Boss Rush, banda sonora personalizada y Leaderboard Speedrun global." />
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg" />
@@ -235,17 +235,32 @@
         <canvas id="gameCanvas" width="1024" height="576"></canvas>
 
         <div id="touchControls" class="touch-controls" aria-hidden="true">
-          <div class="touch-pad-left">
-            <button type="button" class="touch-btn" data-touch="left">◀</button>
-            <button type="button" class="touch-btn" data-touch="down">▼</button>
-            <button type="button" class="touch-btn" data-touch="right">▶</button>
+          <div class="touch-utility-bar">
+            <button type="button" class="touch-btn touch-util" data-touch="pause" aria-label="Pausa">❚❚</button>
+            <button type="button" class="touch-btn touch-util" data-touch="restart" aria-label="Reiniciar nivel">↻</button>
+            <button type="button" class="touch-btn touch-util touch-wpn-btn" data-touch="weapon" aria-label="Cambiar arma">
+              <span id="touchWpnLabel">WPN</span>
+            </button>
           </div>
-          <div class="touch-pad-right">
-            <button type="button" class="touch-btn touch-small" data-touch="pause">❚❚</button>
-            <button type="button" class="touch-btn touch-small" data-touch="weapon">WPN</button>
-            <button type="button" class="touch-btn touch-parry" data-touch="parry">PRY</button>
-            <button type="button" class="touch-btn touch-action" data-touch="jump">▲</button>
-            <button type="button" class="touch-btn touch-fire" data-touch="shoot">FIRE</button>
+
+          <div class="touch-deck-row">
+            <div class="touch-pad-left">
+              <div id="touchDpad" class="touch-dpad" role="group" aria-label="Cruceta direccional">
+                <span class="dpad-arm dpad-up">▲</span>
+                <span class="dpad-arm dpad-left">◀</span>
+                <span class="dpad-center"></span>
+                <span class="dpad-arm dpad-right">▶</span>
+                <span class="dpad-arm dpad-down">▼</span>
+              </div>
+            </div>
+
+            <div class="touch-pad-right">
+              <button type="button" class="touch-btn touch-parry" data-touch="parry">PRY</button>
+              <button type="button" class="touch-btn touch-action" data-touch="jump">▲</button>
+              <button type="button" id="touchFireBtn" class="touch-btn touch-fire" data-touch="shoot">
+                <span id="touchFireNub" class="touch-fire-nub">FIRE</span>
+              </button>
+            </div>
           </div>
         </div>
       </main>
