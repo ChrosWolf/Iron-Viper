@@ -1,8 +1,59 @@
 (() => {
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d');
-  const W = canvas.width;
-  const H = canvas.height;
+  const W = 1024;
+  const H = 576;
+  const stageWrapper = document.getElementById('stageWrapper');
+  const appShell = stageWrapper ? stageWrapper.closest('.app-shell') : null;
+  const topBar = appShell ? appShell.querySelector('.top-bar') : null;
+  let renderScaleX = 1;
+  let renderScaleY = 1;
+
+  // Adapta el área de juego al tamaño máximo 16:9 de la ventana (incluye 2K/4K) y mantiene nitidez HiDPI
+  function syncViewportAndCanvas() {
+    if (stageWrapper && appShell) {
+      const isFullscreen = document.fullscreenElement === stageWrapper;
+      const isDesktopRow = window.innerWidth > 1080;
+      if (isFullscreen || !isDesktopRow) {
+        stageWrapper.style.removeProperty('--stage-w');
+      } else {
+        const bodyStyle = window.getComputedStyle(document.body);
+        const padV = (parseFloat(bodyStyle.paddingTop) || 0) + (parseFloat(bodyStyle.paddingBottom) || 0);
+        const shellStyle = window.getComputedStyle(appShell);
+        const shellGap = parseFloat(shellStyle.rowGap || shellStyle.gap) || 10;
+        const topBarH = topBar ? topBar.getBoundingClientRect().height : 0;
+        const availW = Math.max(320, appShell.clientWidth);
+        const availH = Math.max(240, window.innerHeight - padV - topBarH - shellGap - 6);
+        const targetW = Math.floor(Math.min(availW, availH * (W / H)));
+        stageWrapper.style.setProperty('--stage-w', `${Math.max(480, targetW)}px`);
+      }
+    }
+
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      const nextScale = Math.min(2.75, Math.max(1, (rect.width * dpr) / W));
+      const targetCanvasW = Math.round(W * nextScale);
+      const targetCanvasH = Math.round(H * nextScale);
+      renderScaleX = targetCanvasW / W;
+      renderScaleY = targetCanvasH / H;
+      if (canvas.width !== targetCanvasW || canvas.height !== targetCanvasH) {
+        canvas.width = targetCanvasW;
+        canvas.height = targetCanvasH;
+      }
+    }
+  }
+
+  syncViewportAndCanvas();
+  window.addEventListener('resize', syncViewportAndCanvas);
+  document.addEventListener('fullscreenchange', () => {
+    requestAnimationFrame(syncViewportAndCanvas);
+  });
+  if (typeof ResizeObserver !== 'undefined') {
+    const layoutObserver = new ResizeObserver(syncViewportAndCanvas);
+    if (appShell) layoutObserver.observe(appShell);
+    if (topBar) layoutObserver.observe(topBar);
+  }
 
   const GRAVITY = 1580;
   const SPEEDRUN_STORAGE_KEY = 'iron_viper_speedrun_v1';
@@ -3836,6 +3887,7 @@
   }
 
   function render() {
+    ctx.setTransform(renderScaleX, 0, 0, renderScaleY, 0, 0);
     ctx.imageSmoothingEnabled = false;
     drawBackground();
 
