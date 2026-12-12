@@ -618,6 +618,8 @@
     shake: 0,
     hitstop: 0,
     parryFlash: 0,
+    stageClearDelay: 0,
+    bossExplosionQueue: [],
     arsenal: [],
     weaponIndex: 0,
     hardcoreArsenalTimer: 0,
@@ -754,6 +756,8 @@
     state.timerRunning = true;
     state.lastStageDelta = null;
     state.lastStageNewPB = false;
+    state.stageClearDelay = 0;
+    state.bossExplosionQueue = [];
 
     if (!carryOver || !state.arsenal.length) {
       state.arsenal = window.cloneArsenal();
@@ -890,6 +894,8 @@
     state.lastStageDelta = null;
     state.lastStageNewPB = false;
     state.hardcoreArsenalTimer = 0;
+    state.stageClearDelay = 0;
+    state.bossExplosionQueue = [];
 
     if (!carryOver || !state.arsenal.length) {
       state.arsenal = window.cloneArsenal();
@@ -1326,47 +1332,44 @@
 
       const shouldSubmitRemote = !isBossRush || state.stageIndex === window.STAGE_META.length - 1;
       if (shouldSubmitRemote && window.Leaderboard && typeof window.Leaderboard.submitRun === 'function') {
-        window.Leaderboard.submitRun({
-          stageIndex: state.stageIndex,
-          stageTimeSec: state.stageTime,
-          stageScore: state.stageScore,
-          campaignTimeSec: submitCampaignSec,
-          campaignScore: campaignTotalScore,
-          hasAllStageScores,
-          isFullCampaign: submitCampaignSec !== null,
-          score: state.score,
-          gameMode: state.gameMode,
-          noHit: !state.tookDamage,
-          proof: {
-            bossDefeated: true,
-            bossesCleared: isBossRush ? state.stageIndex + 1 : 1
-          }
-        });
+        try {
+          Promise.resolve(window.Leaderboard.submitRun({
+            stageIndex: state.stageIndex,
+            stageTimeSec: state.stageTime,
+            stageScore: state.stageScore,
+            campaignTimeSec: submitCampaignSec,
+            campaignScore: campaignTotalScore,
+            hasAllStageScores,
+            isFullCampaign: submitCampaignSec !== null,
+            score: state.score,
+            gameMode: state.gameMode,
+            noHit: !state.tookDamage,
+            proof: {
+              bossDefeated: true,
+              bossesCleared: isBossRush ? state.stageIndex + 1 : 1
+            }
+          })).catch(() => {});
+        } catch (_) {}
       }
       const cx = b.x + b.w * 0.5;
       const cy = b.y + b.h * 0.5;
 
-      // Limpiar proyectiles enemigos activos al caer el jefe
+      // Limpiar proyectiles y drones activos al caer el jefe para evitar golpes post-victoria
       state.bullets = state.bullets.filter((bl) => bl.fromPlayer);
+      state.enemies = [];
 
       triggerExplosion(cx, cy, 165, 0, false);
-      setTimeout(() => triggerExplosion(cx - 45, cy + 20, 120, 0, false), 220);
-      setTimeout(() => triggerExplosion(cx + 45, cy - 15, 130, 0, false), 450);
+      state.bossExplosionQueue = [
+        { timer: 0.22, x: cx - 45, y: cy + 20, r: 120 },
+        { timer: 0.45, x: cx + 45, y: cy - 15, r: 130 }
+      ];
       addFloatingText(cx, cy - 35, tr('game.destroyed', { pts: bonus, name: b.name }), '#34d399');
 
       window.sfx.playBGM('stageclear', true);
       showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle('stageclear')}`);
 
-      const clearedStage = state.stageIndex;
-      setTimeout(() => {
-        if (state.mode === 'playing' && state.stageIndex === clearedStage) {
-          if (state.stageIndex < window.STAGE_META.length - 1) {
-            state.mode = 'stageclear';
-          } else {
-            state.mode = 'victory';
-          }
-        }
-      }, 1500);
+      // Temporizador determinista ligado a update(dt) para evitar bloqueos si se pausa o reinicia
+      state.stageClearDelay = 1.5;
     }
   }
 
@@ -2441,8 +2444,7 @@
         const spd = Math.hypot(bl.vx, bl.vy);
         const targetAng = Math.atan2((p.y + p.h * 0.5) - bl.y, (p.x + p.w * 0.5) - bl.x);
         let diff = targetAng - curAng;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
+        diff = Number.isFinite(diff) ? Math.atan2(Math.sin(diff), Math.cos(diff)) : 0;
         const step = Math.max(-bl.homing * dt, Math.min(bl.homing * dt, diff));
         const nextAng = curAng + step;
         bl.vx = Math.cos(nextAng) * spd;
@@ -2827,6 +2829,25 @@
       if (state.hardcoreArsenalTimer === 0 && state.gameMode === 'hardcore' && state.weaponIndex !== 1) {
         state.weaponIndex = 1;
         addFloatingText(state.player.x + state.player.w * 0.5, state.player.y - 18, tr('game.hcArsenalEnd'), '#fb923c');
+      }
+    }
+
+    if (state.bossExplosionQueue.length > 0) {
+      for (let i = state.bossExplosionQueue.length - 1; i >= 0; i--) {
+        const exp = state.bossExplosionQueue[i];
+        exp.timer -= dt;
+        if (exp.timer <= 0) {
+          state.bossExplosionQueue.splice(i, 1);
+          triggerExplosion(exp.x, exp.y, exp.r, 0, false);
+        }
+      }
+    }
+
+    if (state.stageClearDelay > 0) {
+      state.stageClearDelay = Math.max(0, state.stageClearDelay - dt);
+      if (state.stageClearDelay === 0) {
+        state.mode = state.stageIndex < window.STAGE_META.length - 1 ? 'stageclear' : 'victory';
+        return;
       }
     }
 
@@ -4159,7 +4180,7 @@
         '#38bdf8'
       );
     } else if (state.mode === 'stageclear') {
-      const nextMeta = window.STAGE_META[state.stageIndex + 1];
+      const nextMeta = window.STAGE_META[state.stageIndex + 1] || window.STAGE_META[state.stageIndex];
       const nextCode = tr(`stage.${nextMeta.id}.code`);
       const nextName = tr(`stage.${nextMeta.id}.name`);
       const deltaStr = state.lastStageDelta !== null ? ` (${formatDeltaTime(state.lastStageDelta)})` : '';
@@ -4207,12 +4228,16 @@
   let lastTs = performance.now();
   function frame(now) {
     const rawDt = (now - lastTs) / 1000;
-    const dt = Math.min(0.05, rawDt);
+    const dt = Math.min(0.05, Math.max(0, rawDt));
     lastTs = now;
 
     const t0 = performance.now();
-    update(dt);
-    render();
+    try {
+      update(dt);
+      render();
+    } catch (err) {
+      console.error('[IRON VIPER] Frame error:', err);
+    }
     const workMs = performance.now() - t0;
 
     perf.frames++;
