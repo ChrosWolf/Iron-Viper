@@ -60,9 +60,20 @@
 
   const GRAVITY = 1580;
   const SPEEDRUN_STORAGE_KEY = 'iron_viper_speedrun_v1';
+  const MAX_PARTICLES = 240;
+  const MAX_SHELLS = 70;
+  const MAX_SPRITE_FX = 60;
 
-  // Caché en memoria GPU de texturas con filtro de color (evita recalcular ctx.filter cada fotograma)
+  function swapRemove(arr, idx) {
+    const last = arr.length - 1;
+    if (idx !== last) arr[idx] = arr[last];
+    arr.pop();
+  }
+
+  // Caché en memoria GPU de texturas con filtro de color y patrones de baldosas
   const filteredCanvasCache = new Map();
+  const tilePatternCache = new Map();
+
   function getFilteredDrawable(key, img, filterStr) {
     if (!filterStr || filterStr === 'none') return img;
     const cacheKey = `${key}|${filterStr}`;
@@ -78,6 +89,43 @@
     octx.drawImage(img, 0, 0);
     filteredCanvasCache.set(cacheKey, off);
     return off;
+  }
+
+  function getTilePattern(cacheKey, tileW, tileH, drawTileFn) {
+    let pat = tilePatternCache.get(cacheKey);
+    if (pat) return pat;
+    const off = document.createElement('canvas');
+    off.width = tileW;
+    off.height = tileH;
+    const octx = off.getContext('2d');
+    octx.imageSmoothingEnabled = false;
+    drawTileFn(octx, tileW, tileH);
+    pat = ctx.createPattern(off, 'repeat');
+    tilePatternCache.set(cacheKey, pat);
+    return pat;
+  }
+
+  function prewarmStageTextures(meta) {
+    if (!meta || !window.ASSETS) return;
+    const fStr = meta.bgFilter || 'none';
+    const pitFilter = meta.pitFilter || 'none';
+    const bossFilter = meta.bossFilter || 'none';
+    const targets = [
+      ['bgSky', fStr], ['bgFar', fStr], ['bgNear', fStr],
+      ['carPolice', fStr], ['carRed', fStr], ['carYellow', fStr],
+      ['acid', pitFilter],
+      ['playerIdle', 'hue-rotate(140deg) saturate(1.4)'],
+      ['playerRun', 'hue-rotate(140deg) saturate(1.4)'],
+      ['shotBlaster', 'hue-rotate(155deg) saturate(2.2)'],
+      ['shotBlaster', 'hue-rotate(175deg) brightness(1.3)'],
+      ['boss', bossFilter], ['bossThrust', bossFilter],
+      ['carPolice', bossFilter]
+    ];
+    for (const [key, filter] of targets) {
+      if (filter && filter !== 'none' && window.ASSETS.isReady(key)) {
+        getFilteredDrawable(key, window.ASSETS.images[key], filter);
+      }
+    }
   }
 
   function getSetting(key, fallback) {
@@ -883,6 +931,7 @@
     window.sfx.playBGM('boss', true);
     showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle('boss')}`);
     showStoryComms(`stage.${meta.id}.boss`, 4.2);
+    prewarmStageTextures(meta);
     if (window.Leaderboard && typeof window.Leaderboard.setActiveMode === 'function') {
       window.Leaderboard.setActiveMode('bossrush');
     }
@@ -1017,6 +1066,7 @@
     window.sfx.playBGM(state.meta.bgmKey, true);
     showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle(state.meta.bgmKey)}`);
     showStoryComms(`stage.${lvl.meta.id}.brief`, 5.4);
+    prewarmStageTextures(lvl.meta);
     if (window.Leaderboard) {
       if (typeof window.Leaderboard.setActiveMode === 'function') {
         window.Leaderboard.setActiveMode(state.gameMode);
@@ -1084,6 +1134,9 @@
   }
 
   function addSpriteFX(key, x, y, frameW, frameH, frames, fps = 16, scale = 1.6, startFrame = 0, rotation = 0) {
+    if (state.spriteFX.length >= MAX_SPRITE_FX) {
+      swapRemove(state.spriteFX, 0);
+    }
     state.spriteFX.push({
       key,
       x,
@@ -1139,7 +1192,10 @@
 
   function spawnParticles(x, y, count, color, speedMin = 40, speedMax = 210, life = 0.45, size = 3.5, gravityScale = 0.35) {
     if (!getSetting('particles', true)) return;
-    for (let i = 0; i < count; i++) {
+    const room = MAX_PARTICLES - state.particles.length;
+    if (room <= 0) return;
+    const n = Math.min(count, room);
+    for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = speedMin + Math.random() * (speedMax - speedMin);
       state.particles.push({
@@ -1499,6 +1555,7 @@
     }
 
     if (w.ejectShell && getSetting('particles', true)) {
+      if (state.shells.length >= MAX_SHELLS) swapRemove(state.shells, 0);
       state.shells.push({
         x: shoulderX - p.facing * 4,
         y: shoulderY - 2,
@@ -2681,7 +2738,7 @@
           break;
         }
       }
-      if (s.life <= 0) state.shells.splice(i, 1);
+      if (s.life <= 0) swapRemove(state.shells, i);
     }
 
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -2690,21 +2747,21 @@
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       pt.life -= dt;
-      if (pt.life <= 0) state.particles.splice(i, 1);
+      if (pt.life <= 0) swapRemove(state.particles, i);
     }
 
     for (let i = state.shockwaves.length - 1; i >= 0; i--) {
       const sw = state.shockwaves[i];
       sw.life -= dt * 3.4;
       sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, dt * 14);
-      if (sw.life <= 0) state.shockwaves.splice(i, 1);
+      if (sw.life <= 0) swapRemove(state.shockwaves, i);
     }
 
     for (let i = state.spriteFX.length - 1; i >= 0; i--) {
       const fx = state.spriteFX[i];
       fx.elapsed += dt;
       if (Math.floor(fx.elapsed * fx.fps) >= fx.frames) {
-        state.spriteFX.splice(i, 1);
+        swapRemove(state.spriteFX, i);
       }
     }
 
@@ -2712,7 +2769,7 @@
       const ft = state.floatingTexts[i];
       ft.y -= 34 * dt;
       ft.life -= dt * 1.1;
-      if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+      if (ft.life <= 0) swapRemove(state.floatingTexts, i);
     }
 
     state.shake = Math.max(0, state.shake - dt * 28);
@@ -3009,55 +3066,58 @@
       if (plat.x + plat.w < state.cameraX - 60 || plat.x > state.cameraX + W + 60) continue;
 
       if (plat.style === 'ground') {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(plat.x, plat.y, plat.w, plat.h);
-        ctx.clip();
-
         ctx.fillStyle = '#091422';
         ctx.fillRect(plat.x, plat.y, plat.w, plat.h);
 
-        if (hasTileset) {
-          const ts = window.ASSETS.images.tileset;
-          for (let tx = plat.x; tx < plat.x + plat.w; tx += 64) {
-            ctx.drawImage(ts, 224, 16, 48, 64, tx, plat.y + 38, 64, 64);
-          }
+        if (hasTileset && plat.h > 38) {
+          const tsPat = getTilePattern('tilesetGround', 64, 64, (octx) => {
+            octx.drawImage(window.ASSETS.images.tileset, 224, 16, 48, 64, 0, 0, 64, 64);
+          });
+          ctx.save();
+          ctx.translate(plat.x, plat.y + 38);
+          ctx.fillStyle = tsPat;
+          ctx.fillRect(0, 0, plat.w, plat.h - 38);
+          ctx.restore();
         }
 
         if (hasBlock4) {
-          const b4 = window.ASSETS.images.block4;
-          for (let x = plat.x; x < plat.x + plat.w; x += 168) {
-            ctx.drawImage(b4, x, plat.y, 168, 42);
-          }
+          const b4Pat = getTilePattern('block4Top', 168, 42, (octx) => {
+            octx.drawImage(window.ASSETS.images.block4, 0, 0, 168, 42);
+          });
+          ctx.save();
+          ctx.translate(plat.x, plat.y);
+          ctx.fillStyle = b4Pat;
+          ctx.fillRect(0, 0, plat.w, Math.min(42, plat.h));
+          ctx.restore();
         } else if (hasBlock1) {
-          const b1 = window.ASSETS.images.block1;
-          for (let x = plat.x; x < plat.x + plat.w; x += 42) {
-            ctx.drawImage(b1, x, plat.y, 42, 42);
-          }
+          const b1Pat = getTilePattern('block1Top', 42, 42, (octx) => {
+            octx.drawImage(window.ASSETS.images.block1, 0, 0, 42, 42);
+          });
+          ctx.save();
+          ctx.translate(plat.x, plat.y);
+          ctx.fillStyle = b1Pat;
+          ctx.fillRect(0, 0, plat.w, Math.min(42, plat.h));
+          ctx.restore();
         }
 
         ctx.fillStyle = meta.trimColor;
         ctx.fillRect(plat.x, plat.y, plat.w, 3);
-        ctx.restore();
 
         if (window.ASSETS && window.ASSETS.isReady('antenna')) {
           ctx.drawImage(window.ASSETS.images.antenna, plat.x + 34, plat.y - 115, 26, 115);
         }
       } else if (plat.style === 'crate') {
         if (hasCrate) {
-          const cb = window.ASSETS.images.crateBox;
+          const cratePat = getTilePattern('crateTile', 36, 34, (octx) => {
+            octx.drawImage(window.ASSETS.images.crateBox, 0, 0, 36, 34);
+          });
           ctx.save();
-          ctx.beginPath();
-          ctx.rect(plat.x, plat.y, plat.w, plat.h);
-          ctx.clip();
-          for (let cy = plat.y; cy < plat.y + plat.h; cy += 34) {
-            for (let cx = plat.x; cx < plat.x + plat.w; cx += 36) {
-              ctx.drawImage(cb, cx, cy, 36, 34);
-            }
-          }
+          ctx.translate(plat.x, plat.y);
+          ctx.fillStyle = cratePat;
+          ctx.fillRect(0, 0, plat.w, plat.h);
           ctx.strokeStyle = meta.trimColor;
           ctx.lineWidth = 2;
-          ctx.strokeRect(plat.x + 1, plat.y + 1, plat.w - 2, plat.h - 2);
+          ctx.strokeRect(1, 1, plat.w - 2, plat.h - 2);
           ctx.restore();
         } else {
           ctx.fillStyle = '#334155';
@@ -3065,16 +3125,15 @@
         }
       } else {
         if (hasCatwalk) {
-          const cwImg = window.ASSETS.images.catwalk;
+          const cwPat = getTilePattern('catwalkTile', 42, 16, (octx) => {
+            octx.drawImage(window.ASSETS.images.catwalk, 0, 0, 42, 16);
+          });
           ctx.save();
-          ctx.beginPath();
-          ctx.rect(plat.x, plat.y, plat.w, plat.h);
-          ctx.clip();
-          for (let x = plat.x; x < plat.x + plat.w; x += 42) {
-            ctx.drawImage(cwImg, x, plat.y, 42, 16);
-          }
+          ctx.translate(plat.x, plat.y);
+          ctx.fillStyle = cwPat;
+          ctx.fillRect(0, 0, plat.w, plat.h);
           ctx.fillStyle = meta.trimColor;
-          ctx.fillRect(plat.x, plat.y, plat.w, 2);
+          ctx.fillRect(0, 0, plat.w, 2);
           ctx.restore();
         } else {
           ctx.fillStyle = '#334155';
@@ -3657,8 +3716,12 @@
   }
 
   function drawProjectilesAndEffects() {
+    const camMinX = state.cameraX - 90;
+    const camMaxX = state.cameraX + W + 90;
+
     ctx.fillStyle = '#facc15';
     for (const s of state.shells) {
+      if (s.x < camMinX || s.x > camMaxX) continue;
       ctx.save();
       ctx.translate(s.x, s.y);
       ctx.rotate(s.rot);
@@ -3667,6 +3730,7 @@
     }
 
     for (const sw of state.shockwaves) {
+      if (sw.x + sw.maxRadius < camMinX || sw.x - sw.maxRadius > camMaxX) continue;
       ctx.save();
       ctx.globalAlpha = Math.max(0, sw.life);
       ctx.strokeStyle = sw.color;
@@ -3682,6 +3746,7 @@
     const hasEnemyShot = window.ASSETS && window.ASSETS.isReady('enemyShot');
 
     for (const bl of state.bullets) {
+      if (bl.x < camMinX || bl.x > camMaxX) continue;
       ctx.save();
       const ang = Math.atan2(bl.vy, bl.vx);
       ctx.translate(Math.round(bl.x), Math.round(bl.y));
@@ -3763,6 +3828,7 @@
     }
 
     for (const fx of state.spriteFX) {
+      if (fx.x < camMinX || fx.x > camMaxX) continue;
       if (!window.ASSETS || !window.ASSETS.isReady(fx.key)) continue;
       const img = window.ASSETS.images[fx.key];
       const f = fx.startFrame + Math.min(fx.frames - 1, Math.floor(fx.elapsed * fx.fps));
@@ -3775,23 +3841,33 @@
       ctx.restore();
     }
 
-    for (const pt of state.particles) {
+    if (state.particles.length > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.fillStyle = pt.color;
-      ctx.fillRect(pt.x - pt.size * 0.5, pt.y - pt.size * 0.5, pt.size, pt.size);
+      let lastColor = '';
+      for (const pt of state.particles) {
+        if (pt.x < camMinX || pt.x > camMaxX) continue;
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        if (pt.color !== lastColor) {
+          ctx.fillStyle = pt.color;
+          lastColor = pt.color;
+        }
+        ctx.fillRect(pt.x - pt.size * 0.5, pt.y - pt.size * 0.5, pt.size, pt.size);
+      }
       ctx.restore();
     }
 
-    ctx.font = 'bold 14px Segoe UI';
-    ctx.textAlign = 'center';
-    for (const ft of state.floatingTexts) {
+    if (state.floatingTexts.length > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, ft.life);
-      ctx.fillStyle = '#090d16';
-      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.font = 'bold 14px Segoe UI';
+      ctx.textAlign = 'center';
+      for (const ft of state.floatingTexts) {
+        if (ft.x < camMinX || ft.x > camMaxX) continue;
+        ctx.globalAlpha = Math.max(0, ft.life);
+        ctx.fillStyle = '#090d16';
+        ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
       ctx.restore();
     }
   }
@@ -4343,5 +4419,8 @@
   loadStage(0, false);
   state.mode = 'title';
   window.sfx.playBGM('title');
+  if (window.ASSETS && typeof window.ASSETS.onAllLoaded === 'function') {
+    window.ASSETS.onAllLoaded(() => prewarmStageTextures(state.meta));
+  }
   requestAnimationFrame(frame);
 })();

@@ -52,15 +52,27 @@
 
   const images = {};
   const keys = Object.keys(manifest);
+  const readyCallbacks = [];
   let loadedCount = 0;
+
+  function checkAllLoaded() {
+    if (loadedCount >= keys.length) {
+      while (readyCallbacks.length > 0) {
+        const fn = readyCallbacks.shift();
+        try { fn(); } catch (_) {}
+      }
+    }
+  }
 
   keys.forEach((key) => {
     const img = new Image();
     img.onload = () => {
       loadedCount++;
+      checkAllLoaded();
     };
     img.onerror = () => {
       loadedCount++;
+      checkAllLoaded();
     };
     img.src = manifest[key];
     images[key] = img;
@@ -74,6 +86,14 @@
     },
     progress() {
       return keys.length === 0 ? 1 : loadedCount / keys.length;
+    },
+    onAllLoaded(fn) {
+      if (typeof fn !== 'function') return;
+      if (loadedCount >= keys.length) {
+        try { fn(); } catch (_) {}
+      } else {
+        readyCallbacks.push(fn);
+      }
     }
   };
 })();

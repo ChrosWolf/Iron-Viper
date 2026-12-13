@@ -10,24 +10,32 @@ class SoundFX {
     this.unlocked = false;
 
     this.trackMeta = {
-      title:      { src: 'assets/bgm/5_niveles/menu_principal_iron_viper_loop.mp3', title: 'Iron Viper Briefing',        preload: 'auto', loop: true },
-      level1:     { src: 'assets/bgm/5_niveles/nivel_1_erebus_awakening_loop.mp3',  title: 'Erebus Awakening (172 BPM)', preload: 'metadata', loop: true },
-      level2:     { src: 'assets/bgm/5_niveles/nivel_2_coral_pulse_loop.mp3',       title: 'Coral Pulse (166 BPM)',      preload: 'metadata', loop: true },
-      level3:     { src: 'assets/bgm/5_niveles/nivel_3_brass_and_fury_loop.mp3',    title: 'Brass & Fury (178 BPM)',     preload: 'metadata', loop: true },
-      level4:     { src: 'assets/bgm/5_niveles/nivel_4_hourglass_titan_loop.mp3',   title: 'Hourglass Titan (174 BPM)',  preload: 'metadata', loop: true },
-      level5:     { src: 'assets/bgm/5_niveles/nivel_5_unseen_finality_loop.mp3',   title: 'Unseen Finality (186 BPM)',  preload: 'metadata', loop: true },
-      boss:       { src: 'assets/bgm/5_niveles/boss_emperador_mecha_loop.mp3',      title: 'Emperador Mecha',            preload: 'auto', loop: true },
-      stageclear: { src: 'assets/bgm/5_niveles/victoria_fanfarria_corta.mp3',       title: 'Mission Cleared Fanfare',    preload: 'auto', loop: false },
-      victory:    { src: 'assets/bgm/5_niveles/victoria_iron_viper_loop.mp3',       title: 'Iron Viper Victory',         preload: 'auto', loop: true }
+      title:      { src: 'assets/bgm/5_niveles/menu_principal_iron_viper_loop.mp3', title: 'Iron Viper Briefing',        preload: 'metadata', loop: true },
+      level1:     { src: 'assets/bgm/5_niveles/nivel_1_erebus_awakening_loop.mp3',  title: 'Erebus Awakening (172 BPM)', preload: 'auto',     loop: true },
+      level2:     { src: 'assets/bgm/5_niveles/nivel_2_coral_pulse_loop.mp3',       title: 'Coral Pulse (166 BPM)',      preload: 'auto',     loop: true },
+      level3:     { src: 'assets/bgm/5_niveles/nivel_3_brass_and_fury_loop.mp3',    title: 'Brass & Fury (178 BPM)',     preload: 'auto',     loop: true },
+      level4:     { src: 'assets/bgm/5_niveles/nivel_4_hourglass_titan_loop.mp3',   title: 'Hourglass Titan (174 BPM)',  preload: 'auto',     loop: true },
+      level5:     { src: 'assets/bgm/5_niveles/nivel_5_unseen_finality_loop.mp3',   title: 'Unseen Finality (186 BPM)',  preload: 'auto',     loop: true },
+      boss:       { src: 'assets/bgm/5_niveles/boss_emperador_mecha_loop.mp3',      title: 'Emperador Mecha',            preload: 'auto',     loop: true },
+      stageclear: { src: 'assets/bgm/5_niveles/victoria_fanfarria_corta.mp3',       title: 'Mission Cleared Fanfare',    preload: 'auto',     loop: false },
+      victory:    { src: 'assets/bgm/5_niveles/victoria_iron_viper_loop.mp3',       title: 'Iron Viper Victory',         preload: 'auto',     loop: true }
     };
 
+    // Carga perezosa bajo demanda: evita 9 descargas MP3 simultáneas al abrir la página
     this.tracks = {};
-    Object.keys(this.trackMeta).forEach((key) => {
-      const audio = new Audio();
-      audio.src = this.trackMeta[key].src;
-      audio.loop = this.trackMeta[key].loop !== false;
-      audio.preload = this.trackMeta[key].preload || 'metadata';
-      audio.volume = this.bgmVolume;
+    this.preloadTrack('title', 'metadata');
+  }
+
+  getTrack(key, preloadMode) {
+    const meta = this.trackMeta[key];
+    if (!meta) return null;
+    let audio = this.tracks[key];
+    if (!audio) {
+      audio = new Audio();
+      audio.src = meta.src;
+      audio.loop = meta.loop !== false;
+      audio.preload = preloadMode || meta.preload || 'metadata';
+      audio.volume = this.muted ? 0 : this.bgmVolume;
       if (key === 'stageclear') {
         audio.addEventListener('ended', () => {
           if (this.currentTrackKey === 'stageclear') {
@@ -36,7 +44,15 @@ class SoundFX {
         });
       }
       this.tracks[key] = audio;
-    });
+    } else if (preloadMode && audio.preload !== 'auto' && preloadMode === 'auto') {
+      audio.preload = 'auto';
+    }
+    return audio;
+  }
+
+  preloadTrack(key, mode = 'auto') {
+    if (!this.trackMeta[key]) return;
+    this.getTrack(key, mode);
   }
 
   init() {
@@ -62,7 +78,7 @@ class SoundFX {
     this.pendingTrackKey = key;
 
     if (this.currentTrackKey === key && !forceRestart) {
-      const cur = this.tracks[key];
+      const cur = this.getTrack(key, 'auto');
       if (cur && cur.paused && this.unlocked && !this.muted) {
         cur.play().catch(() => {});
       }
@@ -77,13 +93,23 @@ class SoundFX {
     }
 
     this.currentTrackKey = key;
-    const next = this.tracks[key];
+    const next = this.getTrack(key, 'auto');
     if (!next) return;
 
     next.volume = this.muted ? 0 : this.bgmVolume;
     next.currentTime = 0;
     if (this.unlocked && !this.muted) {
       next.play().catch(() => {});
+    }
+
+    // Precargar suavemente la siguiente pista probable
+    if (key.startsWith('level')) {
+      this.preloadTrack('boss', 'auto');
+      this.preloadTrack('stageclear', 'metadata');
+    } else if (key === 'boss') {
+      this.preloadTrack('stageclear', 'auto');
+    } else if (key === 'stageclear') {
+      this.preloadTrack('victory', 'auto');
     }
   }
 
