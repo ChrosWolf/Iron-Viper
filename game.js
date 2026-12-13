@@ -1,6 +1,6 @@
 (() => {
   const canvas = document.getElementById('gameCanvas');
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { alpha: false }) || canvas.getContext('2d');
   const W = 1024;
   const H = 576;
   const stageWrapper = document.getElementById('stageWrapper');
@@ -34,8 +34,10 @@
 
     const rect = canvas.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const nextScale = Math.min(2.75, Math.max(1, (rect.width * dpr) / W));
+      const isCoarse = Boolean(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      const dpr = Math.min(isCoarse ? 1.75 : 2, window.devicePixelRatio || 1);
+      const maxScale = isCoarse ? 1.75 : 2.25;
+      const nextScale = Math.min(maxScale, Math.max(1, (rect.width * dpr) / W));
       const targetCanvasW = Math.round(W * nextScale);
       const targetCanvasH = Math.round(H * nextScale);
       renderScaleX = targetCanvasW / W;
@@ -63,6 +65,23 @@
   const MAX_PARTICLES = 240;
   const MAX_SHELLS = 70;
   const MAX_SPRITE_FX = 60;
+  const nearPlatforms = [];
+  const nearSolidPlatforms = [];
+
+  function refreshNearPlatforms() {
+    nearPlatforms.length = 0;
+    nearSolidPlatforms.length = 0;
+    const px = state.player ? state.player.x : state.cameraX;
+    const minX = Math.min(state.cameraX, px) - 340;
+    const maxX = Math.max(state.cameraX + W, px) + 340;
+    const all = state.platforms;
+    for (let i = 0; i < all.length; i++) {
+      const plat = all[i];
+      if (plat.x + plat.w < minX || plat.x > maxX) continue;
+      nearPlatforms.push(plat);
+      if (!plat.oneWay) nearSolidPlatforms.push(plat);
+    }
+  }
 
   function swapRemove(arr, idx) {
     const last = arr.length - 1;
@@ -932,6 +951,7 @@
     showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle('boss')}`);
     showStoryComms(`stage.${meta.id}.boss`, 4.2);
     prewarmStageTextures(meta);
+    refreshNearPlatforms();
     if (window.Leaderboard && typeof window.Leaderboard.setActiveMode === 'function') {
       window.Leaderboard.setActiveMode('bossrush');
     }
@@ -1067,6 +1087,7 @@
     showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle(state.meta.bgmKey)}`);
     showStoryComms(`stage.${lvl.meta.id}.brief`, 5.4);
     prewarmStageTextures(lvl.meta);
+    refreshNearPlatforms();
     if (window.Leaderboard) {
       if (typeof window.Leaderboard.setActiveMode === 'function') {
         window.Leaderboard.setActiveMode(state.gameMode);
@@ -1105,6 +1126,7 @@
     }
 
     window.sfx.playBGM(state.meta.bgmKey, false);
+    refreshNearPlatforms();
     addFloatingText(state.player.x + 15, state.player.y - 20, tr('game.respawnCp'), '#38bdf8');
   }
 
@@ -1605,7 +1627,9 @@
   }
 
   function resolvePlatformCollisions(entity) {
-    for (const plat of state.platforms) {
+    const plats = nearSolidPlatforms.length > 0 ? nearSolidPlatforms : state.platforms;
+    for (let i = 0; i < plats.length; i++) {
+      const plat = plats[i];
       if (plat.oneWay) continue;
       if (!rectsOverlap(entity, plat)) continue;
 
@@ -1637,7 +1661,9 @@
 
   function resolveVerticalCollisions(entity, prevBottom, dropping = false) {
     entity.onGround = false;
-    for (const plat of state.platforms) {
+    const plats = nearPlatforms.length > 0 ? nearPlatforms : state.platforms;
+    for (let i = 0; i < plats.length; i++) {
+      const plat = plats[i];
       if (!rectsOverlap(entity, plat)) continue;
 
       if (plat.oneWay) {
@@ -1923,8 +1949,7 @@
     for (let i = state.pickups.length - 1; i >= 0; i--) {
       const pk = state.pickups[i];
       pk.bob += dt * 4;
-      const pkRect = { x: pk.x, y: pk.y, w: 28, h: 28 };
-      if (rectsOverlap(p, pkRect)) {
+      if (p.x < pk.x + 28 && p.x + p.w > pk.x && p.y < pk.y + 28 && p.y + p.h > pk.y) {
         window.sfx.pickup();
         if (pk.type === 'health') {
           p.hp = Math.min(p.maxHp, p.hp + 38);
@@ -1938,7 +1963,7 @@
           addFloatingText(pk.x + 13, pk.y - 8, tr('game.pickupOverdrive'), '#38bdf8');
         }
         addSpriteFX('fxCharged', pk.x + 14, pk.y + 14, 63, 48, 6, 18, 1.1);
-        state.pickups.splice(i, 1);
+        swapRemove(state.pickups, i);
       }
     }
 
@@ -1966,7 +1991,7 @@
         h.x -= 155 * dt;
         h.runTimer += dt;
         if (h.runTimer > 2.2) {
-          state.hostages.splice(i, 1);
+          swapRemove(state.hostages, i);
         }
       }
     }
@@ -2012,7 +2037,9 @@
   }
 
   function hasGroundAhead(x, footY) {
-    for (const plat of state.platforms) {
+    const plats = nearPlatforms.length > 0 ? nearPlatforms : state.platforms;
+    for (let i = 0; i < plats.length; i++) {
+      const plat = plats[i];
       if (x >= plat.x && x <= plat.x + plat.w && Math.abs(footY - plat.y) <= 10) {
         return true;
       }
@@ -2048,24 +2075,26 @@
     const p = state.player;
     const px = p.x + p.w * 0.5;
     const py = p.y + p.h * 0.5;
+    const camCenter = state.cameraX + W * 0.5;
+    const activeHalfSpan = W * 0.95;
 
     for (let i = state.enemies.length - 1; i >= 0; i--) {
       const e = state.enemies[i];
       if (e.hp <= 0) {
-        state.enemies.splice(i, 1);
+        swapRemove(state.enemies, i);
         continue;
       }
+
+      const ex = e.x + e.w * 0.5;
+      if (Math.abs(ex - camCenter) > activeHalfSpan) continue;
 
       e.animTime += dt;
       e.hitFlash = Math.max(0, e.hitFlash - dt);
       e.shootAnim = Math.max(0, e.shootAnim - dt);
 
-      const ex = e.x + e.w * 0.5;
       const ey = e.y + e.h * 0.45;
       const distX = px - ex;
       const dist = Math.hypot(distX, py - ey);
-
-      if (Math.abs(ex - (state.cameraX + W * 0.5)) > W * 0.95) continue;
 
       e.facing = distX >= 0 ? 1 : -1;
       e.aimAngle = Math.atan2(py - ey, distX);
@@ -2584,7 +2613,9 @@
       let remove = bl.life <= 0 || bl.x < state.cameraX - 120 || bl.x > state.cameraX + W + 160 || bl.y < -180 || bl.y > H + 120;
 
       if (!remove && !bl.groundWave) {
-        for (const plat of state.platforms) {
+        const solidPlats = nearSolidPlatforms.length > 0 ? nearSolidPlatforms : state.platforms;
+        for (let pi = 0; pi < solidPlats.length; pi++) {
+          const plat = solidPlats[pi];
           if (plat.oneWay) continue;
           if (circleHitsRect(bl.x, bl.y, bl.radius, plat)) {
             if (bl.bounces > 0 && bl.vy > 0 && bl.y <= plat.y + 18) {
@@ -2606,7 +2637,7 @@
       }
 
       if (remove) {
-        state.bullets.splice(i, 1);
+        swapRemove(state.bullets, i);
         continue;
       }
 
@@ -2709,7 +2740,7 @@
       }
 
       if (remove) {
-        state.bullets.splice(i, 1);
+        swapRemove(state.bullets, i);
       }
     }
   }
@@ -2730,7 +2761,9 @@
       s.rot += s.vrot * dt;
       s.life -= dt;
 
-      for (const plat of state.platforms) {
+      const shellPlats = nearPlatforms.length > 0 ? nearPlatforms : state.platforms;
+      for (let pi = 0; pi < shellPlats.length; pi++) {
+        const plat = shellPlats[pi];
         if (s.x >= plat.x && s.x <= plat.x + plat.w && prevY <= plat.y && s.y >= plat.y) {
           s.y = plat.y;
           s.vy = -Math.abs(s.vy) * 0.42;
@@ -2977,6 +3010,7 @@
       }
     }
 
+    refreshNearPlatforms();
     updatePlayer(dt);
     updateEnemies(dt);
     updateMidBoss(dt);
@@ -3062,7 +3096,9 @@
     const hasCrate = window.ASSETS && window.ASSETS.isReady('crateBox');
     const hasTileset = window.ASSETS && window.ASSETS.isReady('tileset');
 
-    for (const plat of state.platforms) {
+    const drawPlats = nearPlatforms.length > 0 ? nearPlatforms : state.platforms;
+    for (let i = 0; i < drawPlats.length; i++) {
+      const plat = drawPlats[i];
       if (plat.x + plat.w < state.cameraX - 60 || plat.x > state.cameraX + W + 60) continue;
 
       if (plat.style === 'ground') {

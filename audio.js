@@ -174,19 +174,33 @@ class SoundFX {
     osc.stop(now + duration);
   }
 
+  getNoiseBuffer() {
+    if (!this.ctx) return null;
+    if (this.noiseBuffer && this.noiseBuffer.sampleRate === this.ctx.sampleRate) {
+      return this.noiseBuffer;
+    }
+    const len = this.ctx.sampleRate;
+    const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+    this.noiseBuffer = buffer;
+    return buffer;
+  }
+
   playNoise(duration, volume = 0.2, filterFreq = 1200) {
     if (this.muted || this.sfxVolume <= 0) return;
     this.init();
     if (!this.ctx) return;
 
+    const buffer = this.getNoiseBuffer();
+    if (!buffer) return;
+
     const scaledVol = Math.max(0.001, volume * this.sfxVolume);
     const now = this.ctx.currentTime;
-    const bufferSize = Math.floor(this.ctx.sampleRate * duration);
-    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
+    const dur = Math.min(duration, 0.95);
+    const offset = Math.random() * Math.max(0, 1 - dur);
 
     const noise = this.ctx.createBufferSource();
     noise.buffer = buffer;
@@ -194,18 +208,17 @@ class SoundFX {
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.setValueAtTime(filterFreq, now);
-    filter.frequency.exponentialRampToValueAtTime(120, now + duration);
+    filter.frequency.exponentialRampToValueAtTime(120, now + dur);
 
     const gain = this.ctx.createGain();
     gain.gain.setValueAtTime(scaledVol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
 
     noise.connect(filter);
     filter.connect(gain);
     gain.connect(this.ctx.destination);
 
-    noise.start(now);
-    noise.stop(now + duration);
+    noise.start(now, offset, dur);
   }
 
   shootPistol() {
