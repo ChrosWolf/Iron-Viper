@@ -65,6 +65,22 @@
   const MAX_PARTICLES = 240;
   const MAX_SHELLS = 70;
   const MAX_SPRITE_FX = 60;
+  const particlePool = [];
+  const hudCache = {
+    lang: '',
+    score: -1,
+    ptsText: '',
+    hp: -1,
+    maxHp: -1,
+    armorText: '',
+    stageId: -1,
+    stageIdx: -1,
+    stageHeader: '',
+    stagePB: undefined,
+    stagePBText: '',
+    parryKey: '',
+    parryText: ''
+  };
   const nearPlatforms = [];
   const nearSolidPlatforms = [];
   const nearEnemies = [];
@@ -1252,17 +1268,17 @@
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const s = speedMin + Math.random() * (speedMax - speedMin);
-      state.particles.push({
-        x,
-        y,
-        vx: Math.cos(a) * s,
-        vy: Math.sin(a) * s,
-        life: life * (0.65 + Math.random() * 0.6),
-        maxLife: life,
-        color,
-        size: size * (0.7 + Math.random() * 0.7),
-        gravityScale
-      });
+      const pt = particlePool.length > 0 ? particlePool.pop() : {};
+      pt.x = x;
+      pt.y = y;
+      pt.vx = Math.cos(a) * s;
+      pt.vy = Math.sin(a) * s;
+      pt.life = life * (0.65 + Math.random() * 0.6);
+      pt.maxLife = life;
+      pt.color = color;
+      pt.size = size * (0.7 + Math.random() * 0.7);
+      pt.gravityScale = gravityScale;
+      state.particles.push(pt);
     }
   }
 
@@ -1328,12 +1344,15 @@
     }
 
     const expBarrels = nearBarrels.length > 0 ? nearBarrels : state.barrels;
+    const rSq = radius * radius;
     for (let i = 0; i < expBarrels.length; i++) {
       const br = expBarrels[i];
       if (br.hp <= 0) continue;
       const bcx = br.x + br.w * 0.5;
       const bcy = br.y + br.h * 0.5;
-      if (Math.hypot(bcx - x, bcy - y) <= radius) {
+      const bdx = bcx - x;
+      const bdy = bcy - y;
+      if (bdx * bdx + bdy * bdy <= rSq) {
         br.hp = 0;
         setTimeout(() => {
           if (state.mode === 'playing') {
@@ -1347,7 +1366,10 @@
       const p = state.player;
       const pcx = p.x + p.w * 0.5;
       const pcy = p.y + p.h * 0.5;
-      if (Math.hypot(pcx - x, pcy - y) <= radius * 0.8) {
+      const pdx = pcx - x;
+      const pdy = pcy - y;
+      const pr = radius * 0.8;
+      if (pdx * pdx + pdy * pdy <= pr * pr) {
         damagePlayer(18);
       }
     }
@@ -1751,11 +1773,16 @@
     const parryR = 46;
 
     // 1) Reflejar proyectiles enemigos hacia la mira (estilo ULTRAKILL)
-    for (const bl of state.bullets) {
+    for (let i = 0; i < state.bullets.length; i++) {
+      const bl = state.bullets[i];
       if (bl.fromPlayer) continue;
-      const dFront = Math.hypot(bl.x - parryX, bl.y - parryY);
-      const dBody = Math.hypot(bl.x - pCenterX, bl.y - pCenterY);
-      if (dFront <= parryR + bl.radius || dBody <= 36 + bl.radius) {
+      const fdx = bl.x - parryX;
+      const fdy = bl.y - parryY;
+      const fLim = parryR + bl.radius;
+      const bdx = bl.x - pCenterX;
+      const bdy = bl.y - pCenterY;
+      const bLim = 36 + bl.radius;
+      if (fdx * fdx + fdy * fdy <= fLim * fLim || bdx * bdx + bdy * bdy <= bLim * bLim) {
         bl.fromPlayer = true;
         bl.vx = Math.cos(p.aimAngle) * 1020;
         bl.vy = Math.sin(p.aimAngle) * 1020;
@@ -1782,9 +1809,12 @@
     }
 
     // 2) Impulso de proyectil propio (Projectile Boost al disparar escopeta/blaster)
-    for (const bl of state.bullets) {
+    for (let i = 0; i < state.bullets.length; i++) {
+      const bl = state.bullets[i];
       if (!bl.fromPlayer || bl.boosted || bl.age > 0.16) continue;
-      if (Math.hypot(bl.x - parryX, bl.y - parryY) <= 52) {
+      const bdx = bl.x - parryX;
+      const bdy = bl.y - parryY;
+      if (bdx * bdx + bdy * bdy <= 2704) {
         bl.vx *= 1.5;
         bl.vy *= 1.5;
         bl.damage = Math.round(bl.damage * 1.8 + 40);
@@ -2825,7 +2855,10 @@
       pt.x += pt.vx * dt;
       pt.y += pt.vy * dt;
       pt.life -= dt;
-      if (pt.life <= 0) swapRemove(state.particles, i);
+      if (pt.life <= 0) {
+        swapRemove(state.particles, i);
+        if (particlePool.length < MAX_PARTICLES) particlePool.push(pt);
+      }
     }
 
     for (let i = state.shockwaves.length - 1; i >= 0; i--) {
@@ -3257,7 +3290,9 @@
     }
 
     // Aliados SOS rescatables estilo Metal Slug
-    for (const h of state.hostages) {
+    const drawHostages = nearHostages.length > 0 ? nearHostages : state.hostages;
+    for (let hi = 0; hi < drawHostages.length; hi++) {
+      const h = drawHostages[hi];
       if (h.x + h.w < state.cameraX - 80 || h.x > state.cameraX + W + 80) continue;
       ctx.save();
       const footY = h.y + h.h;
@@ -3488,8 +3523,10 @@
   }
 
   function drawEnemies() {
-    for (const e of state.enemies) {
-      if (e.x + e.w < state.cameraX - 80 || e.x > state.cameraX + W + 80) continue;
+    const drawList = nearEnemies.length > 0 ? nearEnemies : state.enemies;
+    for (let ei = 0; ei < drawList.length; ei++) {
+      const e = drawList[ei];
+      if (e.hp <= 0 || e.x + e.w < state.cameraX - 80 || e.x > state.cameraX + W + 80) continue;
       ctx.save();
 
       const enemyTint = e.hitFlash > 0 ? 'brightness(2.6)' : 'none';
@@ -3970,6 +4007,30 @@
     ctx.lineWidth = 1.6;
     ctx.strokeRect(16, 14, 278, 58);
 
+    const curLang = window.I18N ? window.I18N.getLang() : 'es';
+    if (hudCache.lang !== curLang) {
+      hudCache.lang = curLang;
+      hudCache.score = -1;
+      hudCache.hp = -1;
+      hudCache.stageId = -1;
+      hudCache.stagePB = undefined;
+      hudCache.parryKey = '';
+    }
+    if (hudCache.stageId !== meta.id || hudCache.stageIdx !== state.stageIndex) {
+      hudCache.stageId = meta.id;
+      hudCache.stageIdx = state.stageIndex;
+      hudCache.stageHeader = `${tr(`stage.${meta.id}.code`)} (${state.stageIndex + 1}/5)`;
+    }
+    if (hudCache.score !== state.score) {
+      hudCache.score = state.score;
+      hudCache.ptsText = tr('hud.pts', { score: state.score });
+    }
+    if (hudCache.hp !== p.hp || hudCache.maxHp !== p.maxHp) {
+      hudCache.hp = p.hp;
+      hudCache.maxHp = p.maxHp;
+      hudCache.armorText = tr('hud.armor', { hp: p.hp, max: p.maxHp });
+    }
+
     const stageCode = tr(`stage.${meta.id}.code`);
     const stageName = tr(`stage.${meta.id}.name`);
     const stageSub = tr(`stage.${meta.id}.sub`);
@@ -3977,12 +4038,12 @@
     ctx.fillStyle = meta.trimColor;
     ctx.font = 'bold 11px Segoe UI';
     ctx.textAlign = 'left';
-    ctx.fillText(`${stageCode} (${state.stageIndex + 1}/5)`, 28, 31);
+    ctx.fillText(hudCache.stageHeader, 28, 31);
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 13px Segoe UI';
     ctx.textAlign = 'right';
-    ctx.fillText(tr('hud.pts', { score: state.score }), 282, 31);
+    ctx.fillText(hudCache.ptsText, 282, 31);
 
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(28, 39, 254, 16);
@@ -3992,7 +4053,7 @@
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 11px Segoe UI';
     ctx.textAlign = 'center';
-    ctx.fillText(tr('hud.armor', { hp: p.hp, max: p.maxHp }), 155, 51);
+    ctx.fillText(hudCache.armorText, 155, 51);
 
     // Barra fina de progreso del nivel bajo el panel de salud
     const prog = Math.min(1, p.x / (window.LEVEL_WIDTH - 250));
@@ -4003,9 +4064,14 @@
 
     // Indicador de Parry (F / Clic derecho)
     const parryReady = p.parryCooldown <= 0;
-    const parryKeyCode = (window.GameSettings && window.GameSettings.formatKeyCode)
-      ? window.GameSettings.formatKeyCode(getSetting('keybinds', { parry: 'KeyF' }).parry)
-      : 'F';
+    const rawParryKey = getSetting('keybinds', { parry: 'KeyF' }).parry;
+    if (hudCache.parryKey !== rawParryKey) {
+      hudCache.parryKey = rawParryKey;
+      const parryKeyCode = (window.GameSettings && window.GameSettings.formatKeyCode)
+        ? window.GameSettings.formatKeyCode(rawParryKey)
+        : 'F';
+      hudCache.parryText = `[${parryKeyCode}/RMB] PARRY`;
+    }
     ctx.fillStyle = 'rgba(11, 17, 32, 0.85)';
     ctx.fillRect(16, 78, 128, 18);
     ctx.strokeStyle = parryReady ? '#38bdf8' : '#334155';
@@ -4017,7 +4083,7 @@
     ctx.fillStyle = parryReady ? '#e0f2fe' : '#94a3b8';
     ctx.font = 'bold 10px Segoe UI';
     ctx.textAlign = 'center';
-    ctx.fillText(`[${parryKeyCode}/RMB] PARRY`, 80, 91);
+    ctx.fillText(hudCache.parryText, 80, 91);
 
     // Panel central de Cronómetro de Speedrun (entre Salud y Armas)
     const timerX = 306;
