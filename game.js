@@ -67,10 +67,16 @@
   const MAX_SPRITE_FX = 60;
   const nearPlatforms = [];
   const nearSolidPlatforms = [];
+  const nearEnemies = [];
+  const nearBarrels = [];
+  const nearHostages = [];
 
   function refreshNearPlatforms() {
     nearPlatforms.length = 0;
     nearSolidPlatforms.length = 0;
+    nearEnemies.length = 0;
+    nearBarrels.length = 0;
+    nearHostages.length = 0;
     const px = state.player ? state.player.x : state.cameraX;
     const minX = Math.min(state.cameraX, px) - 340;
     const maxX = Math.max(state.cameraX + W, px) + 340;
@@ -80,6 +86,24 @@
       if (plat.x + plat.w < minX || plat.x > maxX) continue;
       nearPlatforms.push(plat);
       if (!plat.oneWay) nearSolidPlatforms.push(plat);
+    }
+    const enemies = state.enemies;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.hp <= 0 || e.x + e.w < minX || e.x > maxX) continue;
+      nearEnemies.push(e);
+    }
+    const barrels = state.barrels;
+    for (let i = 0; i < barrels.length; i++) {
+      const br = barrels[i];
+      if (br.hp <= 0 || br.x + br.w < minX || br.x > maxX) continue;
+      nearBarrels.push(br);
+    }
+    const hostages = state.hostages;
+    for (let i = 0; i < hostages.length; i++) {
+      const h = hostages[i];
+      if (h.x + h.w < minX || h.x > maxX) continue;
+      nearHostages.push(h);
     }
   }
 
@@ -124,8 +148,16 @@
     return pat;
   }
 
+  function pruneStageTextures() {
+    for (const k of filteredCanvasCache.keys()) {
+      if (k.startsWith('playerIdle|') || k.startsWith('playerRun|') || k.startsWith('shotBlaster|')) continue;
+      filteredCanvasCache.delete(k);
+    }
+  }
+
   function prewarmStageTextures(meta) {
     if (!meta || !window.ASSETS) return;
+    pruneStageTextures();
     const fStr = meta.bgFilter || 'none';
     const pitFilter = meta.pitFilter || 'none';
     const bossFilter = meta.bossFilter || 'none';
@@ -1266,7 +1298,9 @@
     spawnParticles(x, y, 28, '#fb923c', 70, 360, 0.58, 5.5, 0.25);
     spawnParticles(x, y, 18, '#fef08a', 50, 250, 0.42, 4.2, 0.1);
 
-    for (const e of state.enemies) {
+    const expEnemies = nearEnemies.length > 0 ? nearEnemies : state.enemies;
+    for (let i = 0; i < expEnemies.length; i++) {
+      const e = expEnemies[i];
       if (e.hp <= 0) continue;
       const cx = e.x + e.w * 0.5;
       const cy = e.y + e.h * 0.5;
@@ -1293,7 +1327,9 @@
       }
     }
 
-    for (const br of state.barrels) {
+    const expBarrels = nearBarrels.length > 0 ? nearBarrels : state.barrels;
+    for (let i = 0; i < expBarrels.length; i++) {
+      const br = expBarrels[i];
       if (br.hp <= 0) continue;
       const bcx = br.x + br.w * 0.5;
       const bcy = br.y + br.h * 0.5;
@@ -1564,6 +1600,7 @@
         y: muzzleY,
         vx: Math.cos(ang) * spd,
         vy: Math.sin(ang) * spd,
+        angle: ang,
         radius: w.radius,
         damage: Math.round(w.damage * dmgScale),
         color: w.color,
@@ -1572,7 +1609,7 @@
         age: 0,
         pierce: w.pierce,
         explosive: w.explosive,
-        hitIds: new Set()
+        hitIds: w.pierce > 1 ? new Set() : null
       });
     }
 
@@ -1722,6 +1759,7 @@
         bl.fromPlayer = true;
         bl.vx = Math.cos(p.aimAngle) * 1020;
         bl.vy = Math.sin(p.aimAngle) * 1020;
+        bl.angle = p.aimAngle;
         bl.damage = 145;
         bl.explosive = 95;
         bl.radius = 9;
@@ -1730,7 +1768,8 @@
         bl.glow = '#38bdf8';
         bl.life = 2.6;
         bl.age = 0;
-        bl.hitIds.clear();
+        if (bl.hitIds) bl.hitIds.clear();
+        else bl.hitIds = new Set();
         bl.parried = true;
         bl.gravity = 0;
         bl.bounces = 0;
@@ -1761,7 +1800,9 @@
 
     // 3) Parry cuerpo a cuerpo a enemigos o jefes cercanos
     const meleeCircle = { x: parryX, y: parryY, r: 44 };
-    for (const e of state.enemies) {
+    const parryEnemies = nearEnemies.length > 0 ? nearEnemies : state.enemies;
+    for (let i = 0; i < parryEnemies.length; i++) {
+      const e = parryEnemies[i];
       if (e.hp > 0 && circleHitsRect(meleeCircle.x, meleeCircle.y, meleeCircle.r, e)) {
         damageEnemy(e, 135, Math.cos(p.aimAngle) * 340);
         onParrySuccess(e.x + e.w * 0.5, e.y + e.h * 0.4, tr('game.parry'), false);
@@ -2054,6 +2095,7 @@
       y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
+      angle,
       radius,
       damage,
       color,
@@ -2067,7 +2109,7 @@
       homing: opts.homing || 0,
       groundWave: Boolean(opts.groundWave),
       style: opts.style || 'default',
-      hitIds: new Set()
+      hitIds: null
     });
   }
 
@@ -2643,14 +2685,16 @@
 
       if (bl.fromPlayer) {
         // Liberar aliados atrapados también de un disparo a su jaula láser
-        for (const h of state.hostages) {
+        for (let hi = 0; hi < nearHostages.length; hi++) {
+          const h = nearHostages[hi];
           if (!h.freed && circleHitsRect(bl.x, bl.y, bl.radius, h)) {
             freeHostage(h);
             break;
           }
         }
 
-        for (const br of state.barrels) {
+        for (let bi = 0; bi < nearBarrels.length; bi++) {
+          const br = nearBarrels[bi];
           if (br.hp <= 0) continue;
           if (circleHitsRect(bl.x, bl.y, bl.radius, br)) {
             br.hp -= bl.damage;
@@ -2667,10 +2711,11 @@
         }
 
         if (!remove) {
-          for (const e of state.enemies) {
-            if (e.hp <= 0 || bl.hitIds.has(e.id)) continue;
+          for (let ei = 0; ei < nearEnemies.length; ei++) {
+            const e = nearEnemies[ei];
+            if (e.hp <= 0 || (bl.hitIds && bl.hitIds.has(e.id))) continue;
             if (circleHitsRect(bl.x, bl.y, bl.radius, e)) {
-              bl.hitIds.add(e.id);
+              if (bl.hitIds) bl.hitIds.add(e.id);
               if (bl.explosive > 0) {
                 triggerExplosion(bl.x, bl.y, bl.explosive, bl.damage, false);
                 remove = true;
@@ -2680,7 +2725,7 @@
                 if (bl.weaponId === 'plasma') {
                   addSpriteFX('fxCharged', bl.x, bl.y, 63, 48, 6, 22, 1.15);
                 } else {
-                  addSpriteFX('shotHit', bl.x, bl.y, 20, 11, 3, 24, 1.85, 0, Math.atan2(bl.vy, bl.vx));
+                  addSpriteFX('shotHit', bl.x, bl.y, 20, 11, 3, 24, 1.85, 0, bl.angle !== undefined ? bl.angle : Math.atan2(bl.vy, bl.vx));
                 }
                 bl.pierce -= 1;
                 if (bl.pierce <= 0) {
@@ -2694,8 +2739,8 @@
 
         if (!remove && state.midBoss && state.midBoss.active && !state.midBoss.defeated) {
           const mb = state.midBoss;
-          if (circleHitsRect(bl.x, bl.y, bl.radius, mb) && !bl.hitIds.has(mb.id)) {
-            bl.hitIds.add(mb.id);
+          if (circleHitsRect(bl.x, bl.y, bl.radius, mb) && (!bl.hitIds || !bl.hitIds.has(mb.id))) {
+            if (bl.hitIds) bl.hitIds.add(mb.id);
             if (bl.explosive > 0) {
               triggerExplosion(bl.x, bl.y, bl.explosive, bl.damage, false);
               remove = true;
@@ -2704,7 +2749,7 @@
               if (bl.weaponId === 'plasma') {
                 addSpriteFX('fxCharged', bl.x, bl.y, 63, 48, 6, 22, 1.2);
               } else {
-                addSpriteFX('shotHit', bl.x, bl.y, 20, 11, 3, 24, 1.85, 0, Math.atan2(bl.vy, bl.vx));
+                addSpriteFX('shotHit', bl.x, bl.y, 20, 11, 3, 24, 1.85, 0, bl.angle !== undefined ? bl.angle : Math.atan2(bl.vy, bl.vx));
               }
               bl.pierce -= 1;
               if (bl.pierce <= 0) remove = true;
@@ -2714,8 +2759,8 @@
 
         if (!remove && state.boss && state.boss.active && !state.boss.defeated) {
           const b = state.boss;
-          if (circleHitsRect(bl.x, bl.y, bl.radius, b) && !bl.hitIds.has(b.id)) {
-            bl.hitIds.add(b.id);
+          if (circleHitsRect(bl.x, bl.y, bl.radius, b) && (!bl.hitIds || !bl.hitIds.has(b.id))) {
+            if (bl.hitIds) bl.hitIds.add(b.id);
             if (bl.explosive > 0) {
               triggerExplosion(bl.x, bl.y, bl.explosive, bl.damage, false);
               remove = true;
@@ -2724,7 +2769,7 @@
               if (bl.weaponId === 'plasma') {
                 addSpriteFX('fxCharged', bl.x, bl.y, 63, 48, 6, 22, 1.25);
               } else {
-                addSpriteFX('shotHit', bl.x, bl.y, 20, 11, 3, 24, 1.9, 0, Math.atan2(bl.vy, bl.vx));
+                addSpriteFX('shotHit', bl.x, bl.y, 20, 11, 3, 24, 1.9, 0, bl.angle !== undefined ? bl.angle : Math.atan2(bl.vy, bl.vx));
               }
               bl.pierce -= 1;
               if (bl.pierce <= 0) remove = true;
@@ -3252,7 +3297,9 @@
       ctx.restore();
     }
 
-    for (const br of state.barrels) {
+    const expBarrels = nearBarrels.length > 0 ? nearBarrels : state.barrels;
+    for (let i = 0; i < expBarrels.length; i++) {
+      const br = expBarrels[i];
       if (br.hp <= 0) continue;
       if (br.x + br.w < state.cameraX - 60 || br.x > state.cameraX + W + 60) continue;
       ctx.fillStyle = '#991b1b';
@@ -3784,7 +3831,9 @@
     for (const bl of state.bullets) {
       if (bl.x < camMinX || bl.x > camMaxX) continue;
       ctx.save();
-      const ang = Math.atan2(bl.vy, bl.vx);
+      const ang = (bl.gravity > 0 || bl.homing > 0 || bl.bounces > 0 || bl.angle === undefined)
+        ? Math.atan2(bl.vy, bl.vx)
+        : bl.angle;
       ctx.translate(Math.round(bl.x), Math.round(bl.y));
       ctx.rotate(ang);
 

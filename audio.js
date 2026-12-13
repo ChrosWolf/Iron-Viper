@@ -23,7 +23,25 @@ class SoundFX {
 
     // Carga perezosa bajo demanda: evita 9 descargas MP3 simultáneas al abrir la página
     this.tracks = {};
+    this.wasPlayingBeforeHide = false;
     this.preloadTrack('title', 'metadata');
+
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', () => {
+        const active = this.currentTrackKey ? this.tracks[this.currentTrackKey] : null;
+        if (document.hidden) {
+          if (active && !active.paused) {
+            this.wasPlayingBeforeHide = true;
+            active.pause();
+          }
+        } else if (this.wasPlayingBeforeHide) {
+          this.wasPlayingBeforeHide = false;
+          if (active && this.unlocked && !this.muted) {
+            active.play().catch(() => {});
+          }
+        }
+      });
+    }
   }
 
   getTrack(key, preloadMode) {
