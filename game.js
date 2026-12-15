@@ -65,7 +65,17 @@
   const MAX_PARTICLES = 240;
   const MAX_SHELLS = 70;
   const MAX_SPRITE_FX = 60;
+  const MAX_SHOCKWAVES = 32;
+  const MAX_FLOAT_TEXTS = 40;
+  const CELL_W = 512;
   const particlePool = [];
+  const shellPool = [];
+  const fxPool = [];
+  const shockwavePool = [];
+  const floatTextPool = [];
+  const stageDrawables = {};
+  let platformGrid = [];
+  let queryStamp = 0;
   const hudCache = {
     lang: '',
     score: -1,
@@ -87,6 +97,25 @@
   const nearBarrels = [];
   const nearHostages = [];
 
+  function buildPlatformGrid() {
+    platformGrid = [];
+    const all = state.platforms;
+    for (let i = 0; i < all.length; i++) {
+      const plat = all[i];
+      plat._qStamp = 0;
+      const c0 = Math.max(0, Math.floor(plat.x / CELL_W));
+      const c1 = Math.max(c0, Math.floor((plat.x + plat.w) / CELL_W));
+      for (let c = c0; c <= c1; c++) {
+        let bucket = platformGrid[c];
+        if (!bucket) {
+          bucket = [];
+          platformGrid[c] = bucket;
+        }
+        bucket.push(plat);
+      }
+    }
+  }
+
   function refreshNearPlatforms() {
     nearPlatforms.length = 0;
     nearSolidPlatforms.length = 0;
@@ -96,12 +125,31 @@
     const px = state.player ? state.player.x : state.cameraX;
     const minX = Math.min(state.cameraX, px) - 340;
     const maxX = Math.max(state.cameraX + W, px) + 340;
-    const all = state.platforms;
-    for (let i = 0; i < all.length; i++) {
-      const plat = all[i];
-      if (plat.x + plat.w < minX || plat.x > maxX) continue;
-      nearPlatforms.push(plat);
-      if (!plat.oneWay) nearSolidPlatforms.push(plat);
+
+    if (platformGrid.length > 0) {
+      queryStamp++;
+      const c0 = Math.max(0, Math.floor(minX / CELL_W));
+      const c1 = Math.min(platformGrid.length - 1, Math.floor(maxX / CELL_W));
+      for (let c = c0; c <= c1; c++) {
+        const bucket = platformGrid[c];
+        if (!bucket) continue;
+        for (let i = 0; i < bucket.length; i++) {
+          const plat = bucket[i];
+          if (plat._qStamp === queryStamp) continue;
+          plat._qStamp = queryStamp;
+          if (plat.x + plat.w < minX || plat.x > maxX) continue;
+          nearPlatforms.push(plat);
+          if (!plat.oneWay) nearSolidPlatforms.push(plat);
+        }
+      }
+    } else {
+      const all = state.platforms;
+      for (let i = 0; i < all.length; i++) {
+        const plat = all[i];
+        if (plat.x + plat.w < minX || plat.x > maxX) continue;
+        nearPlatforms.push(plat);
+        if (!plat.oneWay) nearSolidPlatforms.push(plat);
+      }
     }
     const enemies = state.enemies;
     for (let i = 0; i < enemies.length; i++) {
@@ -174,24 +222,28 @@
   function prewarmStageTextures(meta) {
     if (!meta || !window.ASSETS) return;
     pruneStageTextures();
+    for (const k in stageDrawables) delete stageDrawables[k];
     const fStr = meta.bgFilter || 'none';
     const pitFilter = meta.pitFilter || 'none';
     const bossFilter = meta.bossFilter || 'none';
-    const targets = [
-      ['bgSky', fStr], ['bgFar', fStr], ['bgNear', fStr],
-      ['carPolice', fStr], ['carRed', fStr], ['carYellow', fStr],
-      ['acid', pitFilter],
-      ['playerIdle', 'hue-rotate(140deg) saturate(1.4)'],
-      ['playerRun', 'hue-rotate(140deg) saturate(1.4)'],
-      ['shotBlaster', 'hue-rotate(155deg) saturate(2.2)'],
-      ['shotBlaster', 'hue-rotate(175deg) brightness(1.3)'],
-      ['boss', bossFilter], ['bossThrust', bossFilter],
-      ['carPolice', bossFilter]
-    ];
-    for (const [key, filter] of targets) {
-      if (filter && filter !== 'none' && window.ASSETS.isReady(key)) {
-        getFilteredDrawable(key, window.ASSETS.images[key], filter);
-      }
+    const resolve = (key, filter) => (
+      window.ASSETS.isReady(key) ? getFilteredDrawable(key, window.ASSETS.images[key], filter) : null
+    );
+    stageDrawables.bgSky = resolve('bgSky', fStr);
+    stageDrawables.bgFar = resolve('bgFar', fStr);
+    stageDrawables.bgNear = resolve('bgNear', fStr);
+    stageDrawables.carPolice = resolve('carPolice', fStr);
+    stageDrawables.carRed = resolve('carRed', fStr);
+    stageDrawables.carYellow = resolve('carYellow', fStr);
+    stageDrawables.acid = resolve('acid', pitFilter);
+    stageDrawables.hostageIdle = resolve('playerIdle', 'hue-rotate(140deg) saturate(1.4)');
+    stageDrawables.hostageRun = resolve('playerRun', 'hue-rotate(140deg) saturate(1.4)');
+    stageDrawables.shotShotgun = resolve('shotBlaster', 'hue-rotate(155deg) saturate(2.2)');
+    stageDrawables.shotPistol = resolve('shotBlaster', 'hue-rotate(175deg) brightness(1.3)');
+    if (bossFilter !== 'none') {
+      resolve('boss', bossFilter);
+      resolve('bossThrust', bossFilter);
+      resolve('carPolice', bossFilter);
     }
   }
 
@@ -999,6 +1051,7 @@
     showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle('boss')}`);
     showStoryComms(`stage.${meta.id}.boss`, 4.2);
     prewarmStageTextures(meta);
+    buildPlatformGrid();
     refreshNearPlatforms();
     if (window.Leaderboard && typeof window.Leaderboard.setActiveMode === 'function') {
       window.Leaderboard.setActiveMode('bossrush');
@@ -1135,6 +1188,7 @@
     showBgmToast(`♪ BGM: ${window.sfx.getTrackTitle(state.meta.bgmKey)}`);
     showStoryComms(`stage.${lvl.meta.id}.brief`, 5.4);
     prewarmStageTextures(lvl.meta);
+    buildPlatformGrid();
     refreshNearPlatforms();
     if (window.Leaderboard) {
       if (typeof window.Leaderboard.setActiveMode === 'function') {
@@ -1205,21 +1259,23 @@
 
   function addSpriteFX(key, x, y, frameW, frameH, frames, fps = 16, scale = 1.6, startFrame = 0, rotation = 0) {
     if (state.spriteFX.length >= MAX_SPRITE_FX) {
+      const old = state.spriteFX[0];
       swapRemove(state.spriteFX, 0);
+      if (fxPool.length < MAX_SPRITE_FX) fxPool.push(old);
     }
-    state.spriteFX.push({
-      key,
-      x,
-      y,
-      frameW,
-      frameH,
-      frames,
-      startFrame,
-      fps,
-      scale,
-      rotation,
-      elapsed: 0
-    });
+    const fx = fxPool.length > 0 ? fxPool.pop() : {};
+    fx.key = key;
+    fx.x = x;
+    fx.y = y;
+    fx.frameW = frameW;
+    fx.frameH = frameH;
+    fx.frames = frames;
+    fx.startFrame = startFrame;
+    fx.fps = fps;
+    fx.scale = scale;
+    fx.rotation = rotation;
+    fx.elapsed = 0;
+    state.spriteFX.push(fx);
   }
 
   function isWeaponUnlocked(index) {
@@ -1257,7 +1313,18 @@
   }
 
   function addFloatingText(x, y, text, color = '#fbbf24') {
-    state.floatingTexts.push({ x, y, text, color, life: 1.0 });
+    if (state.floatingTexts.length >= MAX_FLOAT_TEXTS) {
+      const old = state.floatingTexts[0];
+      swapRemove(state.floatingTexts, 0);
+      if (floatTextPool.length < MAX_FLOAT_TEXTS) floatTextPool.push(old);
+    }
+    const ft = floatTextPool.length > 0 ? floatTextPool.pop() : {};
+    ft.x = x;
+    ft.y = y;
+    ft.text = text;
+    ft.color = color;
+    ft.life = 1.0;
+    state.floatingTexts.push(ft);
   }
 
   function spawnParticles(x, y, count, color, speedMin = 40, speedMax = 210, life = 0.45, size = 3.5, gravityScale = 0.35) {
@@ -1283,7 +1350,19 @@
   }
 
   function addShockwave(x, y, maxRadius, color) {
-    state.shockwaves.push({ x, y, radius: 6, maxRadius, color, life: 1.0 });
+    if (state.shockwaves.length >= MAX_SHOCKWAVES) {
+      const old = state.shockwaves[0];
+      swapRemove(state.shockwaves, 0);
+      if (shockwavePool.length < MAX_SHOCKWAVES) shockwavePool.push(old);
+    }
+    const sw = shockwavePool.length > 0 ? shockwavePool.pop() : {};
+    sw.x = x;
+    sw.y = y;
+    sw.radius = 6;
+    sw.maxRadius = maxRadius;
+    sw.color = color;
+    sw.life = 1.0;
+    state.shockwaves.push(sw);
   }
 
   function rectsOverlap(a, b) {
@@ -1636,16 +1715,20 @@
     }
 
     if (w.ejectShell && getSetting('particles', true)) {
-      if (state.shells.length >= MAX_SHELLS) swapRemove(state.shells, 0);
-      state.shells.push({
-        x: shoulderX - p.facing * 4,
-        y: shoulderY - 2,
-        vx: -p.facing * (70 + Math.random() * 65),
-        vy: -160 - Math.random() * 80,
-        rot: Math.random() * 6.28,
-        vrot: (Math.random() - 0.5) * 18,
-        life: 1.6
-      });
+      if (state.shells.length >= MAX_SHELLS) {
+        const oldS = state.shells[0];
+        swapRemove(state.shells, 0);
+        if (shellPool.length < MAX_SHELLS) shellPool.push(oldS);
+      }
+      const sh = shellPool.length > 0 ? shellPool.pop() : {};
+      sh.x = shoulderX - p.facing * 4;
+      sh.y = shoulderY - 2;
+      sh.vx = -p.facing * (70 + Math.random() * 65);
+      sh.vy = -160 - Math.random() * 80;
+      sh.rot = Math.random() * 6.28;
+      sh.vrot = (Math.random() - 0.5) * 18;
+      sh.life = 1.6;
+      state.shells.push(sh);
     }
 
     p.vx -= Math.cos(p.aimAngle) * w.recoil * 0.35;
@@ -2846,7 +2929,10 @@
           break;
         }
       }
-      if (s.life <= 0) swapRemove(state.shells, i);
+      if (s.life <= 0) {
+        swapRemove(state.shells, i);
+        if (shellPool.length < MAX_SHELLS) shellPool.push(s);
+      }
     }
 
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -2865,7 +2951,10 @@
       const sw = state.shockwaves[i];
       sw.life -= dt * 3.4;
       sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, dt * 14);
-      if (sw.life <= 0) swapRemove(state.shockwaves, i);
+      if (sw.life <= 0) {
+        swapRemove(state.shockwaves, i);
+        if (shockwavePool.length < MAX_SHOCKWAVES) shockwavePool.push(sw);
+      }
     }
 
     for (let i = state.spriteFX.length - 1; i >= 0; i--) {
@@ -2873,6 +2962,7 @@
       fx.elapsed += dt;
       if (Math.floor(fx.elapsed * fx.fps) >= fx.frames) {
         swapRemove(state.spriteFX, i);
+        if (fxPool.length < MAX_SPRITE_FX) fxPool.push(fx);
       }
     }
 
@@ -2880,7 +2970,10 @@
       const ft = state.floatingTexts[i];
       ft.y -= 34 * dt;
       ft.life -= dt * 1.1;
-      if (ft.life <= 0) swapRemove(state.floatingTexts, i);
+      if (ft.life <= 0) {
+        swapRemove(state.floatingTexts, i);
+        if (floatTextPool.length < MAX_FLOAT_TEXTS) floatTextPool.push(ft);
+      }
     }
 
     state.shake = Math.max(0, state.shake - dt * 28);
@@ -3103,7 +3196,7 @@
   function drawTiledLayer(imgKey, parallax, drawY, scale, filterStr = 'none') {
     if (!window.ASSETS || !window.ASSETS.isReady(imgKey)) return false;
     const rawImg = window.ASSETS.images[imgKey];
-    const drawable = getFilteredDrawable(imgKey, rawImg, filterStr);
+    const drawable = stageDrawables[imgKey] || getFilteredDrawable(imgKey, rawImg, filterStr);
     const tileW = Math.round(rawImg.naturalWidth * scale);
     const tileH = Math.round(rawImg.naturalHeight * scale);
     if (tileW <= 0) return false;
@@ -3124,10 +3217,11 @@
     drawTiledLayer('bgSky', 0.05, 0, H / 240, fStr);
     drawTiledLayer('bgFar', 0.16, H - 320, 2.55, fStr);
 
-    for (const car of bgCars) {
+    for (let i = 0; i < bgCars.length; i++) {
+      const car = bgCars[i];
       if (window.ASSETS && window.ASSETS.isReady(car.key)) {
         const rawImg = window.ASSETS.images[car.key];
-        const drawable = getFilteredDrawable(car.key, rawImg, fStr);
+        const drawable = stageDrawables[car.key] || getFilteredDrawable(car.key, rawImg, fStr);
         const cw = Math.round(rawImg.naturalWidth * 0.9);
         const ch = Math.round(rawImg.naturalHeight * 0.9);
         ctx.save();
@@ -3152,7 +3246,7 @@
     if (!window.ASSETS || !window.ASSETS.isReady('acid')) return;
     const rawAcid = window.ASSETS.images.acid;
     const meta = state.meta || window.STAGE_META[0];
-    const acidImg = getFilteredDrawable('acid', rawAcid, meta.pitFilter || 'none');
+    const acidImg = stageDrawables.acid || getFilteredDrawable('acid', rawAcid, meta.pitFilter || 'none');
     const frame = Math.floor(state.time * 7) % 3;
 
     for (const pit of state.pits) {
@@ -3849,15 +3943,18 @@
       ctx.restore();
     }
 
-    for (const sw of state.shockwaves) {
-      if (sw.x + sw.maxRadius < camMinX || sw.x - sw.maxRadius > camMaxX) continue;
+    if (state.shockwaves.length > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, sw.life);
-      ctx.strokeStyle = sw.color;
       ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
-      ctx.stroke();
+      for (let i = 0; i < state.shockwaves.length; i++) {
+        const sw = state.shockwaves[i];
+        if (sw.x + sw.maxRadius < camMinX || sw.x - sw.maxRadius > camMaxX) continue;
+        ctx.globalAlpha = Math.max(0, sw.life);
+        ctx.strokeStyle = sw.color;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -3899,11 +3996,8 @@
         ctx.closePath();
         ctx.fill();
       } else if (bl.fromPlayer && hasBlasterShot) {
-        const rawImg = window.ASSETS.images.shotBlaster;
-        const shotTint = bl.weaponId === 'shotgun'
-          ? 'hue-rotate(155deg) saturate(2.2)'
-          : 'hue-rotate(175deg) brightness(1.3)';
-        const img = getFilteredDrawable('shotBlaster', rawImg, shotTint);
+        const img = (bl.weaponId === 'shotgun' ? stageDrawables.shotShotgun : stageDrawables.shotPistol) ||
+          getFilteredDrawable('shotBlaster', window.ASSETS.images.shotBlaster, bl.weaponId === 'shotgun' ? 'hue-rotate(155deg) saturate(2.2)' : 'hue-rotate(175deg) brightness(1.3)');
         const f = Math.floor(bl.age * 24) % 3;
         ctx.drawImage(img, f * 15, 0, 15, 11, -11, -7, 22, 14);
       } else if (bl.groundWave) {

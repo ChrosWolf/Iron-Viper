@@ -66,6 +66,7 @@
 
   keys.forEach((key) => {
     const img = new Image();
+    img.decoding = 'async';
     img.onload = () => {
       loadedCount++;
       checkAllLoaded();
